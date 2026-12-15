@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+/* Dark mode follows the `.dark` class on <html> (set by utils/theme.js). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Advo360 "ink on paper" palette. Mirrors lib/core/theme/tokens.dart in the app.
+ * Raw values live here as --c-* so they can flip for dark mode;
+ * @theme below exposes them to Tailwind as bg-navy, text-ink-3, border-line, etc.
+ */
+:root {
+  color-scheme: light;
+
+  /* Brand */
+  --c-navy: #0b1f44;
+  --c-navy-soft: #e4e8f1;
+  --c-navy-deep: #07152f;
+  --c-gold: #d4af37;
+
+  /* Surfaces and lines */
+  --c-paper: #ffffff;
+  --c-surface: #ffffff;
+  --c-surface-sunk: #f4f3f0;
+  --c-line: #eceae6;
+  --c-card-edge: #efedea;
+  --c-line-strong: #dcd9d4;
+
+  /* Ink */
+  --c-ink: #15181f;
+  --c-ink-2: #474c58;
+  --c-ink-3: #878b95;
+  --c-ink-4: #b3b5bb;
+
+  /* Emergency */
+  --c-oxblood: #9b1c1c;
+  --c-oxblood-deep: #6e1212;
+  --c-oxblood-soft: #f6e4e1;
+
+  /* Accents and status */
+  --c-brass: #a67c37;
+  --c-brass-soft: #f3ebdd;
+  --c-green: #2e6a4f;
+  --c-green-soft: #e2eee7;
+  --c-amber: #b0701c;
+  --c-amber-soft: #f6ebdb;
+
+  /* Very faint navy + ink tints (3–8%) so white cards on white paper stay soft. */
+  --sh-card: 0 1px 2px rgb(11 31 68 / 0.04), 0 1px 3px rgb(21 24 31 / 0.03);
+  --sh-raised: 0 6px 16px -4px rgb(11 31 68 / 0.07), 0 2px 4px rgb(21 24 31 / 0.04);
+  --sh-pop: 0 16px 40px -8px rgb(11 31 68 / 0.08), 0 4px 10px rgb(21 24 31 / 0.05);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --c-navy: #4f72cc;
+  --c-navy-soft: #1c2742;
+
+  --c-paper: #0d0f14;
+  --c-surface: #171a21;
+  --c-surface-sunk: #21252d;
+  --c-line: #2a2e37;
+  --c-card-edge: #242831;
+  --c-line-strong: #3a3f4a;
+
+  --c-ink: #ecedf0;
+  --c-ink-2: #bcc0c8;
+  --c-ink-3: #8c919b;
+  --c-ink-4: #5c616c;
+
+  --c-oxblood: #d2463e;
+  --c-oxblood-deep: #9e2620;
+  --c-oxblood-soft: #3a1b1a;
+
+  --c-brass: #cda25c;
+  --c-brass-soft: #2f2819;
+  --c-green: #5db088;
+  --c-green-soft: #16302a;
+  --c-amber: #dda04a;
+  --c-amber-soft: #33281a;
+
+  --sh-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --sh-raised: 0 6px 16px -4px rgb(0 0 0 / 0.45), 0 2px 4px rgb(0 0 0 / 0.3);
+  --sh-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 4px 10px rgb(0 0 0 / 0.35);
+}
+
+@theme {
+  /* Only the brand palette is available — no stray slate/indigo. */
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Source Serif 4", Georgia, ui-serif, serif;
+
+  --animate-fade-in: fade-in 0.15s ease-out;
+  --animate-pop-in: pop-in 0.16s ease-out;
+  --animate-slide-in: slide-in 0.2s ease-out;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@theme inline {
+  --color-navy: var(--c-navy);
+  --color-navy-soft: var(--c-navy-soft);
+  --color-navy-deep: var(--c-navy-deep);
+  --color-gold: var(--c-gold);
+
+  --color-paper: var(--c-paper);
+  --color-surface: var(--c-surface);
+  --color-surface-sunk: var(--c-surface-sunk);
+  --color-line: var(--c-line);
+  --color-card-edge: var(--c-card-edge);
+  --color-line-strong: var(--c-line-strong);
+
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-ink-3: var(--c-ink-3);
+  --color-ink-4: var(--c-ink-4);
+
+  --color-oxblood: var(--c-oxblood);
+  --color-oxblood-deep: var(--c-oxblood-deep);
+  --color-oxblood-soft: var(--c-oxblood-soft);
+
+  --color-brass: var(--c-brass);
+  --color-brass-soft: var(--c-brass-soft);
+  --color-green: var(--c-green);
+  --color-green-soft: var(--c-green-soft);
+  --color-amber: var(--c-amber);
+  --color-amber-soft: var(--c-amber-soft);
+
+  --shadow-card: var(--sh-card);
+  --shadow-raised: var(--sh-raised);
+  --shadow-pop: var(--sh-pop);
+}
+
+html, body, #root { height: 100%; }
+
+body {
+  background: var(--c-paper);
+  color: var(--c-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--c-navy-soft); color: var(--c-ink); }
+
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--c-line-strong); border-radius: 9999px; }
+.scroll-thin::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
