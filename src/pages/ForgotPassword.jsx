@@ -130,7 +130,7 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper px-5 py-6 sm:px-10">
+    <div className="flex min-h-dvh flex-col bg-paper px-5 py-6 sm:px-10">
       <div className="flex items-center justify-between">
         <Link to="/login" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-3 hover:text-ink">
           <ArrowLeft className="h-4 w-4" /> Back to sign in

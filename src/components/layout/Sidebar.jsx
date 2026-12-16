@@ -73,7 +73,11 @@ export default function Sidebar() {
       )}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col self-start border-r border-line bg-surface transition-all duration-200 lg:sticky lg:top-0 lg:h-screen',
+          // Mobile: a full-height fixed drawer (h-dvh = the visible screen, incl. Safari's toolbars).
+          // Desktop: a sticky column. `self-start` must stay desktop-only: on a fixed box Safari treats
+          // align-self:start as "shrink to content", which collapsed the nav list to nothing.
+          'fixed inset-y-0 left-0 z-40 flex h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface transition-all duration-200',
+          'lg:sticky lg:top-0 lg:h-screen lg:self-start',
           mobileSidebarOpen ? 'translate-x-0 shadow-pop' : '-translate-x-full lg:translate-x-0',
           collapsed && 'lg:w-[72px]',
         )}
@@ -94,7 +98,7 @@ export default function Sidebar() {
           </button>
         </div>
 
-        <nav className="scroll-thin flex-1 space-y-6 overflow-y-auto px-3 py-4">
+        <nav className="scroll-thin min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-3 py-4">
           <Item to="/" end icon={LayoutDashboard} label="Dashboard" collapsed={collapsed} />
           {NAV_GROUPS.map((group) => {
             const items = navItemsFor(group, roles);
@@ -129,7 +133,7 @@ export default function Sidebar() {
         </nav>
 
         {isSuper && (
-          <div className="border-t border-line p-3">
+          <div className="border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <Item to="/settings" icon={Settings} label="Settings" collapsed={collapsed} />
           </div>
         )}

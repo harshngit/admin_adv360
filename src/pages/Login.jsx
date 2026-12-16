@@ -138,7 +138,7 @@ export default function Login() {
   };
 
   return (
-    <div className="grid min-h-screen bg-paper lg:grid-cols-[1.05fr_1fr]">
+    <div className="grid min-h-dvh bg-paper lg:grid-cols-[1.05fr_1fr]">
       {/* Brand panel */}
       <aside className="relative hidden overflow-hidden bg-navy-deep text-white lg:flex lg:flex-col">
         <div
