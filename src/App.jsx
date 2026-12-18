@@ -1,7 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import Layout from './components/layout/Layout';
-import ResourcePage from './components/ResourcePage';
 import Dashboard from './pages/Dashboard';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
@@ -15,16 +14,33 @@ import CourtHolidays from './pages/CourtHolidays';
 import AdminUsers from './pages/AdminUsers';
 import AuditLog from './pages/AuditLog';
 import Users from './pages/Users';
-import { livePages, resources, canAccess } from './config/resources';
+import CourtRequests from './pages/CourtRequests';
+import LimitationRules from './pages/LimitationRules';
+import Moderation from './pages/Moderation';
+import CareersJobs from './pages/CareersJobs';
+import SosMonitor from './pages/SosMonitor';
+import SosDetail from './pages/SosDetail';
+import LegalUpdates from './pages/LegalUpdates';
+import LegalUpdateEditor from './pages/LegalUpdateEditor';
+import BackgroundJobs from './pages/BackgroundJobs';
+import Notifications from './pages/Notifications';
+import { livePages, canAccess } from './config/resources';
 import { selectRoles } from './store/slices/authSlice';
 
 const LIVE_COMPONENTS = {
   users: Users,
   verifications: Verifications,
   admins: AdminUsers,
+  sos: SosMonitor,
+  reports: Moderation,
+  careerJobs: CareersJobs,
   courts: Courts,
+  courtRequests: CourtRequests,
   courtHolidays: CourtHolidays,
+  limitationRules: LimitationRules,
+  legalUpdates: LegalUpdates,
   auditLogs: AuditLog,
+  backgroundJobs: BackgroundJobs,
 };
 
 function Guard({ roles, children }) {
@@ -58,17 +74,10 @@ export default function App() {
           })}
           <Route path="/verifications/:id" element={<Guard roles={['Verifier']}><VerificationDetail /></Guard>} />
           <Route path="/advocates/:id" element={<Guard roles={['Verifier']}><AdvocateProfile /></Guard>} />
-          {resources.map((cfg) => (
-            <Route
-              key={cfg.key}
-              path={cfg.path}
-              element={
-                <Guard roles={cfg.roles}>
-                  <ResourcePage key={cfg.key} config={cfg} />
-                </Guard>
-              }
-            />
-          ))}
+          <Route path="/sos/:id" element={<Guard roles={['Moderator']}><SosDetail /></Guard>} />
+          {/* /legal-updates/new and /legal-updates/:id share one editor */}
+          <Route path="/legal-updates/:id" element={<Guard roles={['Moderator']}><LegalUpdateEditor /></Guard>} />
+          <Route path="/notifications" element={<Notifications />} />
           <Route path="/settings" element={<Guard roles={[]}><Settings /></Guard>} />
           <Route path="*" element={<NotFound />} />
         </Route>

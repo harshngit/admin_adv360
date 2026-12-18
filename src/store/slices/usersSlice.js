@@ -28,6 +28,14 @@ export const bulkDeleteUsers = apiThunk('users/bulkDelete', async (ids) => {
   return out;
 });
 
+/*
+ * SOS controls (moderator, super). Each returns { userId, sosSuspendedAt, cooldownUntil, limitLiftedUntil }.
+ * The user list doesn't include SOS state, so the last known state per user is kept in `sosState`.
+ */
+export const sosSuspendUser = apiThunk('users/sosSuspend', ({ id, reason }) => adminApi.sosSuspendUser(id, reason));
+export const sosUnsuspendUser = apiThunk('users/sosUnsuspend', ({ id, reason }) => adminApi.sosUnsuspendUser(id, reason));
+export const sosLiftLimit = apiThunk('users/sosLiftLimit', (id) => adminApi.sosLiftLimit(id));
+
 /** POST /users/{id}/restore. 409 USER_NOT_DELETED or RESTORE_WINDOW_PASSED (after 30 days). */
 export const restoreUser = apiThunk('users/restore', async (id) => normalizeUser(await adminApi.restoreUser(id)));
 
@@ -36,10 +44,19 @@ const replace = (state, { payload }) => {
   if (i !== -1) state.items[i] = payload;
 };
 
+const putSos = (state, { payload, meta }) => {
+  const id = payload?.userId ?? meta.arg?.id ?? meta.arg;
+  state.sosState[id] = payload;
+};
+
 const list = createListSlice('users', adminApi.listUsers, {
   normalize: normalizeUser,
+  extraState: { sosState: {} },
   extraReducers: (builder) => {
     builder
+      .addCase(sosSuspendUser.fulfilled, putSos)
+      .addCase(sosUnsuspendUser.fulfilled, putSos)
+      .addCase(sosLiftLimit.fulfilled, putSos)
       .addCase(deleteUser.fulfilled, replace)
       .addCase(restoreUser.fulfilled, replace)
       .addCase(bulkDeleteUsers.fulfilled, (state, { payload }) => {

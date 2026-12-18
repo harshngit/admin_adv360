@@ -11,6 +11,7 @@ import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import Modal from '../components/ui/Modal';
 import { inputClass } from '../components/ui/FormField';
+import SosControls from '../components/SosControls';
 import { bulkDeleteUsers, deleteUser, fetchMoreUsers, fetchUsers, restoreUser } from '../store/slices/usersSlice';
 import { addToast } from '../store/slices/uiSlice';
 import { selectRoles } from '../store/slices/authSlice';
@@ -227,6 +228,7 @@ export default function Users() {
   const dispatch = useDispatch();
   const roles = useSelector(selectRoles);
   const canSeeAdvocate = canAccess(roles, ['Verifier']);
+  const canSos = canAccess(roles, ['Moderator']); // SOS controls: moderator, super
   const { items, nextCursor, status, moreStatus, error, params } = useSelector((s) => s.users);
   const [role, setRole] = useState(params.role || '');
   const [q, setQ] = useState(params.q || '');
@@ -518,6 +520,7 @@ export default function Users() {
                 />
               </div>
             )}
+            {canSos && !open.deleted && <SosControls user={open} />}
           </div>
         )}
       </Modal>

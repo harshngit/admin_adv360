@@ -1,6 +1,7 @@
 // In-memory stand-in for the admin API, used only when VITE_API_URL is not set.
 // Response shapes follow https://api.advsos360.com/docs/openapi.json so the demo behaves like production.
 import * as seed from '../data/mockData';
+import { createExtraDb, handleExtra } from './mockExtra';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -190,6 +191,9 @@ users.forEach((u) => Object.assign(u, u.status === 'deleted' ? deletedInfo(12) :
 const clients = users.filter((u) => u.role === 'client');
 Object.assign(clients[3], { status: 'deleted' }, deletedInfo(5));
 Object.assign(clients[8], { status: 'deleted' }, deletedInfo(40));
+
+// Data for the later admin modules (see mockExtra.js).
+const x = createExtraDb({ uuid, ME, users, advocates, courts });
 
 /* ------------------------------ Helpers ------------------------------ */
 
@@ -586,6 +590,10 @@ async function route(method, path, { body, query = {}, headers, ApiError }) {
     log('court_holiday.delete', 'court_holiday', m.id);
     return null;
   }
+
+  // Notifications, credits, SOS, court requests, limitation rules, reports, careers, legal updates, files, jobs.
+  const extra = handleExtra({ method, path, is, body, query, fail, invalid, log, page, uuid, now, ME, db: { users, advocates, courts }, x });
+  if (extra !== undefined) return extra;
 
   return fail(404, 'NOT_FOUND', `No demo route for ${method} ${path}`);
 }

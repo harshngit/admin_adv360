@@ -18,13 +18,29 @@ export const reinstateAdvocate = apiThunk('advocates/reinstate', async (id) => {
   return normalizeAdvocate(await adminApi.getAdvocate(id));
 });
 
+/* Credits (super only): balance + history, newest first. */
+export const fetchCredits = apiThunk('advocates/credits', ({ id, cursor }) => adminApi.getCredits(id, cursor ? { cursor } : undefined));
+/** delta −500…500 (non-zero), reason required. Going below zero → 409 CREDITS_INSUFFICIENT. */
+export const adjustCredits = apiThunk('advocates/adjustCredits', ({ id, delta, reason }) => adminApi.adjustCredits(id, delta, reason));
+
+const putCredits = (state, id, payload, append) => {
+  const prev = state.credits[id];
+  state.credits[id] = {
+    balance: payload.balance,
+    items: append && prev ? [...prev.items, ...(payload.items || [])] : payload.items || [],
+    nextCursor: payload.nextCursor ?? null,
+    status: 'succeeded',
+    error: null,
+  };
+};
+
 const put = (state, { payload }) => {
   state.byId[payload.id] = { data: payload, status: 'succeeded', error: null };
 };
 
 const advocatesSlice = createSlice({
   name: 'advocates',
-  initialState: { byId: {} },
+  initialState: { byId: {}, credits: {} },
   reducers: {},
   extraReducers: (builder) => {
     builder
@@ -46,7 +62,16 @@ const advocatesSlice = createSlice({
       .addCase(reinstateAdvocate.fulfilled, (state, action) => {
         put(state, action);
         state.byId[action.meta.arg] = state.byId[action.payload.id];
-      });
+      })
+      .addCase(fetchCredits.pending, (state, { meta }) => {
+        const prev = state.credits[meta.arg.id];
+        state.credits[meta.arg.id] = { ...(prev || { balance: null, items: [], nextCursor: null }), status: 'loading', error: null };
+      })
+      .addCase(fetchCredits.fulfilled, (state, { payload, meta }) => putCredits(state, meta.arg.id, payload, Boolean(meta.arg.cursor)))
+      .addCase(fetchCredits.rejected, (state, { payload, meta }) => {
+        state.credits[meta.arg.id] = { ...(state.credits[meta.arg.id] || { items: [] }), status: 'failed', error: payload };
+      })
+      .addCase(adjustCredits.fulfilled, (state, { payload, meta }) => putCredits(state, meta.arg.id, payload, false));
   },
 });
 

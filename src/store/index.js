@@ -9,7 +9,14 @@ import courtHolidaysReducer from './slices/holidaysSlice';
 import adminsReducer from './slices/adminsSlice';
 import auditLogsReducer from './slices/auditSlice';
 import usersReducer from './slices/usersSlice';
-import { resourceReducers } from './slices/resources';
+import notificationsReducer from './slices/notificationsSlice';
+import courtRequestsReducer from './slices/courtRequestsSlice';
+import limitationRulesReducer from './slices/limitationRulesSlice';
+import reportsReducer from './slices/reportsSlice';
+import careerJobsReducer from './slices/careerJobsSlice';
+import sosReducer from './slices/sosSlice';
+import legalUpdatesReducer from './slices/legalUpdatesSlice';
+import backgroundJobsReducer from './slices/backgroundJobsSlice';
 import { setSessionExpiredHandler } from '../services/api';
 
 export const store = configureStore({
@@ -25,8 +32,14 @@ export const store = configureStore({
     admins: adminsReducer,
     auditLogs: auditLogsReducer,
     users: usersReducer,
-    // Sample-data pages (no API yet)
-    ...resourceReducers,
+    notifications: notificationsReducer,
+    courtRequests: courtRequestsReducer,
+    limitationRules: limitationRulesReducer,
+    reports: reportsReducer,
+    careerJobs: careerJobsReducer,
+    sos: sosReducer,
+    legalUpdates: legalUpdatesReducer,
+    backgroundJobs: backgroundJobsReducer,
   },
 });
 

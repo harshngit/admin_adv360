@@ -136,9 +136,72 @@ export function normalizeUser(u) {
 }
 
 export const COURT_KINDS = [
-  'supreme_court', 'high_court', 'district_court', 'sessions_court', 'magistrate_court',
-  'family_court', 'tribunal', 'consumer_commission', 'other',
+  'supreme_court', 'high_court', 'district_court', 'sessions_court', 'magistrate_court', 'civil_judge_senior',
+  'civil_judge_junior', 'civil_court', 'family_court', 'tribunal', 'consumer_commission', 'commercial', 'fast_track',
+  'juvenile_justice_board', 'labour_industrial', 'gram_nyayalaya', 'small_causes', 'cooperative', 'special_court',
+  'railway', 'court_complex', 'other',
 ];
+
+/* ------------------------------ SOS ------------------------------ */
+
+export const SOS_STATUS = {
+  countdown: 'Countdown', active: 'Active', responding: 'Responding', resolved: 'Resolved', cancelled: 'Cancelled', false_alert: 'False alert',
+};
+export const SOS_OPEN = ['countdown', 'active', 'responding'];
+
+/**
+ * The admin SOS list/detail are typed loosely in the spec (additionalProperties), so this reads the
+ * app-side SosIncident fields plus likely admin extras (requester, calls, reports, timeline).
+ */
+export function normalizeSos(raw) {
+  const s = raw ?? {};
+  const req = first(s.requester, s.user, s.raisedBy);
+  const requester = isObj(req) ? req : null;
+  const counts = isObj(s.counts) ? s.counts : {};
+  const loc = first(s.lastLocation, s.location);
+  const reports = first(s.falseAlertReports, s.reports);
+  return {
+    ...s,
+    statusLabel: SOS_STATUS[s.status] || humanize(s.status),
+    open: SOS_OPEN.includes(s.status),
+    createdAt: first(s.createdAt, s.raisedAt),
+    requesterName: first(requester?.name, requester?.fullName, s.requesterName, 'Unknown user'),
+    requesterId: first(requester?.id, s.requesterId),
+    requesterPhone: first(requester?.phone, s.requesterPhone),
+    counts: { notified: counts.notified ?? 0, seen: counts.seen ?? 0, accepted: counts.accepted ?? 0, reached: counts.reached ?? 0 },
+    responders: Array.isArray(s.responders) ? s.responders : [],
+    location: isObj(loc) && loc.lat != null ? loc : null,
+    falseAlertReports: Array.isArray(reports) ? reports : [],
+    falseAlertReported: Boolean(first(s.falseAlertReported, Array.isArray(reports) && reports.length > 0 ? true : undefined)),
+    calls: Array.isArray(s.calls) ? s.calls : [],
+    timeline: Array.isArray(s.timeline) ? s.timeline : [],
+  };
+}
+
+/* ------------------------------ Notifications ------------------------------ */
+
+/** Where each admin notification type links to. data holds ids only. */
+export function notificationLink(n) {
+  const d = n?.data || {};
+  switch (n?.type) {
+    case 'verification.submitted':
+    case 'verification.overdue':
+      return d.submissionId ? `/verifications/${encodeURIComponent(d.submissionId)}` : '/verifications';
+    case 'court_request.new':
+      return '/court-requests';
+    case 'sos.false_alert':
+    case 'sos.unanswered':
+      return d.incidentId || d.sosId ? `/sos/${encodeURIComponent(d.incidentId || d.sosId)}` : '/sos';
+    case 'content.reported':
+    case 'open_request.reported':
+      return d.reportId ? `/moderation?report=${encodeURIComponent(d.reportId)}` : '/moderation';
+    case 'job.submitted':
+    case 'job.reported':
+      return d.jobId ? `/careers-jobs?job=${encodeURIComponent(d.jobId)}` : '/careers-jobs';
+    default:
+      return null;
+  }
+}
 
 /** The court list returns a summary ({ id, name, kind, district, state, city, highCourt, isActive }); GET /courts/{id} returns every field. */
 export function normalizeCourt(raw) {

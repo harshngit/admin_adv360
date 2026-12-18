@@ -2,6 +2,20 @@ import { createSlice } from '@reduxjs/toolkit';
 import { apiThunk } from '../apiThunk';
 import { toList } from '../../services/normalize';
 
+const statusMatches = (item, params) => !params?.status || params.status === 'all' || item.status === params.status;
+
+/**
+ * After an action returns the updated item: replace it in the list, or drop it when it no longer
+ * matches the list's filter (e.g. an approved request leaves the "pending" tab).
+ * Pages should send the status filter explicitly so this can tell. `matches` overrides the check.
+ */
+export function replaceOrDrop(state, item, matches = statusMatches) {
+  const i = state.items.findIndex((x) => x.id === item.id);
+  if (i === -1) return;
+  if (matches(item, state.params)) state.items[i] = { ...state.items[i], ...item };
+  else state.items.splice(i, 1);
+}
+
 /**
  * A server-backed list with cursor pagination ({ items, nextCursor }).
  *   fetchList(params)  replaces the list using new filters

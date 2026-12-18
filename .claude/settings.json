@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(head -30)",
+      "Bash(curl -s --max-time 40 https://api.advsos360.com/docs/openapi.json -o __TRACKED_VAR__/openapi.json)",
+      "Bash(node -e ' *)",
+      "Bash(node C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-adv360-advo360-admin/95d44895-edf0-49c9-8e55-ff5e6839cad2/scratchpad/brief.cjs C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-adv360-advo360-admin/95d44895-edf0-49c9-8e55-ff5e6839cad2/scratchpad/openapi.json SosIncident AdminSosDetail)",
+      "Bash(node C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-adv360-advo360-admin/95d44895-edf0-49c9-8e55-ff5e6839cad2/scratchpad/brief.cjs C:/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-adv360-advo360-admin/95d44895-edf0-49c9-8e55-ff5e6839cad2/scratchpad/openapi.json AdminNotificationItem AdminCredits AdminCourtRequest AdminLimitationRule AdminReport AdminLegalUpdate)",
+      "Bash(sed -i -e \"/^  sosAlerts: data.sosAlerts,$/d\" -e \"/^  reports: data.reports,$/d\" -e \"/^  limitationRules: data.limitationRules,$/d\" store/slices/resources.js)",
+      "Bash(grep -n \"^  {$\\\\|key: '\" config/resources.jsx)",
+      "PowerShell($f = 'D:\\\\Clients\\\\adv360\\\\advo360_admin\\\\src\\\\config\\\\resources.jsx'; $l = [Collections.Generic.List[string]]\\([IO.File]::ReadAllLines\\($f\\)\\); foreach \\($k in @\\('limitationRules', 'reports', 'sosAlerts'\\)\\) { $keyIdx = -1; for \\($i = 0; $i -lt $l.Count; $i++\\) { if \\($l[$i] -eq \"    key: '$k',\" -and $l[$i-1] -eq '  {'\\) { $keyIdx = $i; break } }; if \\($keyIdx -lt 0\\) { \"NOT FOUND: $k\"; continue }; $s = $keyIdx - 1; $e = $s; while \\($l[$e] -ne '  },'\\) { $e++ }; \"removing {0}: lines {1}-{2} \\({3} lines\\)\" -f $k, \\($s+1\\), \\($e+1\\), \\($e-$s+1\\); $l.RemoveRange\\($s, $e - $s + 1\\) }; [IO.File]::WriteAllLines\\($f, $l, \\(New-Object Text.UTF8Encoding $false\\)\\); \\(Select-String -Path $f -Pattern \"^    key: '\" | ForEach-Object { $_.Line.Trim\\(\\) }\\) -join ' | ')",
+      "Bash(grep -n \"^async function route\\\\|^  const fail = \\\\|^  const invalid = \\\\|^  const is = \\\\|^function log\\\\|^function page\\\\|^const uuid\\\\|^const now\\\\|^const ME \\\\|^const courts \\\\|^const admins \\\\|^const users \\\\|^const advocates \\\\|return fail\\(404, 'NOT_FOUND', \\\\`No demo route\\\\|^  let m;\\\\|^export async function mockRequest\" mockServer.js)",
+      "Bash(grep -n \"^Object.assign\\(clients\\\\[8\\\\]\\\\|^import \\\\* as seed\\\\|  return fail\\(404, 'NOT_FOUND', \\\\`No demo route\" mockServer.js)",
+      "Bash(sed -i 's#ok\\(document.querySelectorAll\\('\\\\''\\\\[role=\"option\"\\\\]'\\\\''\\).length === 10, '\\\\''Dialog dropdown: Kind list opens above the dialog \\(9 kinds + \"Select…\"\\)'\\\\''\\);#ok\\(document.querySelectorAll\\('\\\\''[role=\"option\"]'\\\\''\\).length === 23, '\\\\''Dialog dropdown: Kind list opens above the dialog \\(22 kinds + \"Select…\"\\)'\\\\''\\);#' /c/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-adv360-advo360-admin/95d44895-edf0-49c9-8e55-ff5e6839cad2/scratchpad/render.test.jsx)",
+      "Bash(grep -n '^/\\\\* Forgot / reset password' /c/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-adv360-advo360-admin/95d44895-edf0-49c9-8e55-ff5e6839cad2/scratchpad/flows.test.js)",
+      "Bash(sed -i 's#^await visit\\('\\\\''/users'\\\\'', \\\\['\\\\''App users'\\\\''\\\\], '\\\\''App users \\(SOS controls\\)'\\\\''\\);\\\\nawait click\\(document.querySelector\\('\\\\''tbody tr'\\\\''\\)\\);##' /c/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-adv360-advo360-admin/95d44895-edf0-49c9-8e55-ff5e6839cad2/scratchpad/render.test.jsx)",
+      "Bash(grep -oE \"^[^:]+:[0-9]+:.{0,110}\")",
+      "Bash(sed -i -e \"/^import { resourceReducers } from '.\\\\/slices\\\\/resources';$/d\" -e \"/^    \\\\/\\\\/ Sample-data pages \\(no API yet\\)$/d\" -e \"/^    \\\\.\\\\.\\\\.resourceReducers,$/d\" store/index.js)",
+      "Bash(git rm *)"
+    ]
+  }
+}

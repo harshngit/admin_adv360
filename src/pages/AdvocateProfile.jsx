@@ -8,6 +8,7 @@ import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import FormField from '../components/ui/FormField';
 import { Avatar } from '../components/ui/PersonCell';
+import CreditsPanel from '../components/CreditsPanel';
 import { fetchAdvocate, reinstateAdvocate, suspendAdvocate } from '../store/slices/advocatesSlice';
 import { selectIsSuper } from '../store/slices/authSlice';
 import { addToast } from '../store/slices/uiSlice';
@@ -180,6 +181,8 @@ export default function AdvocateProfile() {
               )}
             </div>
           </Panel>
+
+          {isSuper && <CreditsPanel advocateId={a.id} />}
 
           <Panel title="Submissions">
             <ul className="divide-y divide-line border-t border-line">

@@ -59,4 +59,77 @@ export const adminApi = {
   importHolidays: (csv, apply) =>
     api.post('/court-holidays/import', csv, { ...IDEM, query: apply ? { apply: true } : undefined }), // 26
   deleteHoliday: (hid) => api.delete(`/court-holidays/${id(hid)}`), // 27
+
+  /* Notifications bell (own notifications only) */
+  listNotifications: (query) => api.get('/notifications', query),
+  unreadNotificationCount: () => api.get('/notifications/unread-count'),
+  /** { ids: [...] } (1–100) or { all: true } → { updated } */
+  markNotificationsRead: (body) => api.post('/notifications/read', body),
+  /** Super only: test push to one app user → { notificationId, provider, deliveries } */
+  testNotification: (userId) => api.post('/notifications/test', { userId }, IDEM),
+
+  /* Advocate credits (super) */
+  getCredits: (aid, query) => api.get(`/advocates/${id(aid)}/credits`, query),
+  /** delta −500…500, reason required. Idempotency-Key required. Below zero → 409 CREDITS_INSUFFICIENT. */
+  adjustCredits: (aid, delta, reason) => api.post(`/advocates/${id(aid)}/credits`, { delta, reason }, IDEM),
+
+  /* App users: SOS controls (moderator, super) → { userId, sosSuspendedAt, cooldownUntil, limitLiftedUntil } */
+  sosSuspendUser: (uid, reason) => api.post(`/users/${id(uid)}/sos-suspend`, { reason }),
+  sosUnsuspendUser: (uid, reason) => api.post(`/users/${id(uid)}/sos-unsuspend`, { reason }),
+  sosLiftLimit: (uid) => api.post(`/users/${id(uid)}/sos-limit-lift`),
+
+  /* Court requests: users asking for a missing court (moderator, super) */
+  listCourtRequests: (query) => api.get('/court-requests', query),
+  approveCourtRequest: (rid, body) => api.post(`/court-requests/${id(rid)}/approve`, body, IDEM),
+  mergeCourtRequest: (rid, courtId) => api.post(`/court-requests/${id(rid)}/merge`, { courtId }, IDEM),
+  rejectCourtRequest: (rid, reason) => api.post(`/court-requests/${id(rid)}/reject`, { reason }, IDEM),
+
+  /* Limitation rules (moderator, super; approve = super) */
+  listLimitationRules: (query) => api.get('/limitation-rules', query),
+  createLimitationRule: (body) => api.post('/limitation-rules', body, IDEM),
+  importLimitationRules: (csv, apply) =>
+    api.post('/limitation-rules/import', csv, { ...IDEM, query: apply ? { apply: true } : undefined }),
+  getLimitationRule: (lid) => api.get(`/limitation-rules/${id(lid)}`),
+  updateLimitationRule: (lid, patch) => api.patch(`/limitation-rules/${id(lid)}`, patch),
+  approveLimitationRule: (lid) => api.post(`/limitation-rules/${id(lid)}/approve`),
+
+  /* Reports / moderation (moderator, super) */
+  listReports: (query) => api.get('/reports', query),
+  getReport: (rid) => api.get(`/reports/${id(rid)}`), // audited (report.view)
+  /** action: dismiss | remove; note ≤ 500. 409 REPORT_ALREADY_RESOLVED. */
+  resolveReport: (rid, action, note) => api.post(`/reports/${id(rid)}/resolve`, note ? { action, note } : { action }, IDEM),
+
+  /* Careers jobs moderation (moderator, super) */
+  listCareerJobs: (query) => api.get('/careers/jobs', query),
+  getCareerJob: (jid) => api.get(`/careers/jobs/${id(jid)}`), // audited (job.view)
+  approveCareerJob: (jid) => api.post(`/careers/jobs/${id(jid)}/approve`),
+  rejectCareerJob: (jid, reason) => api.post(`/careers/jobs/${id(jid)}/reject`, { reason }),
+  removeCareerJob: (jid, reason) => api.post(`/careers/jobs/${id(jid)}/remove`, { reason }),
+
+  /* SOS monitor (moderator, super) */
+  listSos: (query) => api.get('/sos', query),
+  getSos: (sid) => api.get(`/sos/${id(sid)}`), // audited (sos.view)
+  closeSos: (sid, reason) => api.post(`/sos/${id(sid)}/close`, { reason }),
+  /** decision: confirm | dismiss; note ≤ 500 */
+  reviewFalseAlert: (sid, decision, note) =>
+    api.post(`/sos/${id(sid)}/false-alert/review`, note ? { decision, note } : { decision }),
+
+  /* Legal updates (moderator, super) */
+  listUpdates: (query) => api.get('/updates', query),
+  createUpdate: (body) => api.post('/updates', body, IDEM),
+  getUpdate: (uid) => api.get(`/updates/${id(uid)}`),
+  /** Send the version you edited; another save meanwhile → 409 VERSION_CONFLICT. */
+  updateUpdate: (uid, patch) => api.patch(`/updates/${id(uid)}`, patch),
+  deleteUpdate: (uid) => api.delete(`/updates/${id(uid)}`), // draft/archived only (published → 409)
+  listUpdateRevisions: (uid) => api.get(`/updates/${id(uid)}/revisions`),
+  publishUpdate: (uid, notify) => api.post(`/updates/${id(uid)}/publish`, { originalContent: true, notify }),
+  archiveUpdate: (uid) => api.post(`/updates/${id(uid)}/archive`),
+  unpublishUpdate: (uid) => api.post(`/updates/${id(uid)}/unpublish`),
+
+  /* File upload (legal update PDFs): ticket → PUT bytes → complete */
+  createUploadTicket: (body) => api.post('/files/uploads', body),
+  completeUpload: (fid) => api.post(`/files/${id(fid)}/complete`),
+
+  /* Background jobs (super) */
+  listBackgroundJobs: () => api.get('/jobs'),
 };

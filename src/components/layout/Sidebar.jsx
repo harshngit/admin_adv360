@@ -9,7 +9,7 @@ import { cn } from '../../utils/helpers';
 
 // Oxblood is kept for emergencies, so only the SOS count uses it.
 const BADGE_TONES = {
-  sosAlerts: 'bg-oxblood text-white',
+  sos: 'bg-oxblood text-white',
   default: 'bg-amber-soft text-amber',
 };
 
@@ -58,10 +58,12 @@ export default function Sidebar() {
   const { sidebarCollapsed: collapsed, mobileSidebarOpen } = useSelector((s) => s.ui);
   const roles = useSelector(selectRoles);
   const isSuper = useSelector(selectIsSuper);
-  const activeSos = useSelector((s) => s.sosAlerts.items.filter((a) => ['Active', 'Escalated'].includes(a.status)).length);
+  // Badges reflect data already loaded (the top bar polls open SOS); they never trigger extra requests.
+  const openSos = useSelector((s) => s.sos.open.items.length);
   const awaiting = useSelector((s) => s.verifications.items.filter((v) => v.status === 'submitted').length);
-  const openReports = useSelector((s) => s.reports.items.filter((a) => a.status === 'Open').length);
-  const badges = { sosAlerts: activeSos, verifications: awaiting, reports: openReports };
+  const openReports = useSelector((s) => (s.reports.params.status === 'open' ? s.reports.items.filter((r) => r.status === 'open').length : 0));
+  const pendingRequests = useSelector((s) => (s.courtRequests.params.status === 'pending' ? s.courtRequests.items.length : 0));
+  const badges = { sos: openSos, verifications: awaiting, reports: openReports, courtRequests: pendingRequests };
 
   return (
     <>
