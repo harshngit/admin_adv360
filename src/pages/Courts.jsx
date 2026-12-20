@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ban, CircleCheck, Loader2, Pencil, Plus, RotateCw, Search, Upload } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
-import Panel, { ErrorState, LoadMore } from '../components/ui/Panel';
+import Panel, { ErrorState } from '../components/ui/Panel';
 import DataTable from '../components/ui/DataTable';
+import Pagination from '../components/ui/Pagination';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
@@ -11,7 +12,7 @@ import Modal from '../components/ui/Modal';
 import FormField, { inputClass } from '../components/ui/FormField';
 import CsvImportDialog from '../components/ui/CsvImportDialog';
 import {
-  createCourt, fetchCourt, fetchCourtOptions, fetchCourts, fetchMoreCourts, importCourts, updateCourt,
+  createCourt, fetchCourt, fetchCourtOptions, fetchCourts, importCourts, updateCourt,
 } from '../store/slices/courtsSlice';
 import { addToast } from '../store/slices/uiSlice';
 import { fieldErrors } from '../store/apiThunk';
@@ -242,12 +243,14 @@ function CourtForm({ court: summary, onClose }) {
 
 export default function Courts() {
   const dispatch = useDispatch();
-  const { items, nextCursor, status, moreStatus, error, params } = useSelector((s) => s.courts);
+  const { items, status, error, params } = useSelector((s) => s.courts);
   const [q, setQ] = useState(params.q || '');
   const [state, setState] = useState(params.state || '');
   const [active, setActive] = useState(params.active || 'all');
   const [editing, setEditing] = useState(null); // court | 'new'
   const [importing, setImporting] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const dq = useDebounced(q.trim());
 
   const query = useMemo(() => compact({ q: dq, state, active, limit: 50 }), [dq, state, active]);
@@ -256,6 +259,15 @@ export default function Courts() {
   useEffect(() => {
     load();
   }, [dispatch, query]);
+
+  // New filters mean a new result set, so go back to the first page.
+  useEffect(() => {
+    setPage(1);
+  }, [query]);
+
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const current = Math.min(page, totalPages);
+  const pageRows = items.slice((current - 1) * pageSize, current * pageSize);
 
   const toggleActive = async (c) => {
     try {
@@ -271,15 +283,32 @@ export default function Courts() {
       key: 'name',
       label: 'Court',
       render: (r) => (
-        <div>
-          <p className="font-medium text-ink">{r.name}</p>
-          {r.city && <p className="text-xs text-ink-3">{r.city}</p>}
+        <div className="min-w-0">
+          <p className="max-w-[18rem] truncate font-medium text-ink" title={r.name}>{r.name}</p>
+          {r.city && <p className="max-w-[18rem] truncate text-xs text-ink-3" title={r.city}>{r.city}</p>}
         </div>
       ),
     },
-    { key: 'kind', label: 'Kind', render: (r) => humanize(r.kind) || '—' },
-    { key: 'state', label: 'Location', render: (r) => [r.district, r.state].filter(Boolean).join(', ') || '—' },
-    { key: 'highCourtName', label: 'High Court', render: (r) => r.highCourtName || <span className="text-ink-4">—</span> },
+    { key: 'kind', label: 'Kind', hideBelow: 'xl', render: (r) => humanize(r.kind) || '—' },
+    {
+      key: 'state',
+      label: 'Location',
+      render: (r) => (
+        <span className="block max-w-[11rem] truncate" title={[r.district, r.state].filter(Boolean).join(', ')}>
+          {[r.district, r.state].filter(Boolean).join(', ') || '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'highCourtName',
+      label: 'High Court',
+      hideBelow: 'lg',
+      render: (r) => (
+        <span className="block max-w-[12rem] truncate" title={r.highCourtName || undefined}>
+          {r.highCourtName || <span className="text-ink-4">—</span>}
+        </span>
+      ),
+    },
     { key: 'isActive', label: 'Status', render: (r) => <Badge tone={r.isActive ? 'green' : 'slate'}>{r.isActive ? 'Active' : 'Inactive'}</Badge> },
   ];
 
@@ -327,7 +356,7 @@ export default function Courts() {
 
         <DataTable
           columns={columns}
-          rows={items}
+          rows={pageRows}
           loading={status === 'loading'}
           onRowClick={setEditing}
           rowMenu={(r) => [
@@ -338,7 +367,16 @@ export default function Courts() {
           ]}
           emptyText="No courts match these filters"
         />
-        <LoadMore count={items.length} hasMore={Boolean(nextCursor)} loading={moreStatus === 'loading'} onLoadMore={() => dispatch(fetchMoreCourts())} noun="courts" />
+        <Pagination
+          page={current}
+          pageSize={pageSize}
+          total={items.length}
+          onPageChange={setPage}
+          onPageSizeChange={(s) => {
+            setPageSize(s);
+            setPage(1);
+          }}
+        />
       </Panel>
 
       {editing && <CourtForm court={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
