@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BriefcaseBusiness, CalendarDays, Cog, Flag, History, Landmark, MapPinPlus, Newspaper, Siren, Timer, UserCog, Users,
+  BadgeCheck, BriefcaseBusiness, CalendarDays, Cog, Flag, History, Landmark, Layers, MapPinPlus, Newspaper, Siren, TicketPercent, Timer, UserCog, Users,
 } from 'lucide-react';
 
 /**
@@ -18,11 +18,13 @@ export const livePages = [
   { key: 'courtHolidays', path: '/court-holidays', title: 'Court holidays', icon: CalendarDays, group: 'Legal data', roles: ['Moderator'] },
   { key: 'limitationRules', path: '/limitation-rules', title: 'Limitation rules', icon: Timer, group: 'Legal data', roles: ['Moderator'] },
   { key: 'legalUpdates', path: '/legal-updates', title: 'Legal updates', icon: Newspaper, group: 'Legal data', roles: ['Moderator'] },
+  { key: 'plans', path: '/plans', title: 'Plans & pricing', icon: Layers, group: 'Billing', roles: [] },
+  { key: 'coupons', path: '/coupons', title: 'Coupons', icon: TicketPercent, group: 'Billing', roles: [] },
   { key: 'auditLogs', path: '/audit-log', title: 'Audit log', icon: History, group: 'Setup', roles: [] },
   { key: 'backgroundJobs', path: '/background-jobs', title: 'Background jobs', icon: Cog, group: 'Setup', roles: [] },
 ];
 
-export const NAV_GROUPS = ['People', 'Operations', 'Legal data', 'Setup'];
+export const NAV_GROUPS = ['People', 'Operations', 'Legal data', 'Billing', 'Setup'];
 
 /** userRoles: the admin's role labels. pageRoles: roles allowed besides Super Admin. */
 export const canAccess = (userRoles = [], pageRoles = []) =>

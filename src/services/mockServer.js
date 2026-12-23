@@ -2,6 +2,7 @@
 // Response shapes follow https://api.advsos360.com/docs/openapi.json so the demo behaves like production.
 import * as seed from '../data/mockData';
 import { createExtraDb, handleExtra } from './mockExtra';
+import { createCouponsDb, createPlansDb, handleCoupons, handlePlans } from './mockPlans';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -194,6 +195,8 @@ Object.assign(clients[8], { status: 'deleted' }, deletedInfo(40));
 
 // Data for the later admin modules (see mockExtra.js).
 const x = createExtraDb({ uuid, ME, users, advocates, courts });
+const plans = createPlansDb({ uuid });
+const couponDb = createCouponsDb({ uuid, plans, users });
 
 /* ------------------------------ Helpers ------------------------------ */
 
@@ -590,6 +593,11 @@ async function route(method, path, { body, query = {}, headers, ApiError }) {
     log('court_holiday.delete', 'court_holiday', m.id);
     return null;
   }
+
+  const planRes = handlePlans({ is, body, query, fail, invalid, log, uuid, now, plans });
+  if (planRes !== undefined) return planRes;
+  const couponRes = handleCoupons({ is, body, query, fail, invalid, log, uuid, now, page, plans, users, couponDb });
+  if (couponRes !== undefined) return couponRes;
 
   // Notifications, credits, SOS, court requests, limitation rules, reports, careers, legal updates, files, jobs.
   const extra = handleExtra({ method, path, is, body, query, fail, invalid, log, page, uuid, now, ME, db: { users, advocates, courts }, x });

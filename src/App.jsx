@@ -24,6 +24,9 @@ import LegalUpdates from './pages/LegalUpdates';
 import LegalUpdateEditor from './pages/LegalUpdateEditor';
 import BackgroundJobs from './pages/BackgroundJobs';
 import Notifications from './pages/Notifications';
+import Plans from './pages/Plans';
+import Coupons from './pages/Coupons';
+import CouponUses from './pages/CouponUses';
 import { livePages, canAccess } from './config/resources';
 import { selectRoles } from './store/slices/authSlice';
 
@@ -41,6 +44,8 @@ const LIVE_COMPONENTS = {
   legalUpdates: LegalUpdates,
   auditLogs: AuditLog,
   backgroundJobs: BackgroundJobs,
+  plans: Plans,
+  coupons: Coupons,
 };
 
 function Guard({ roles, children }) {
@@ -77,6 +82,9 @@ export default function App() {
           <Route path="/sos/:id" element={<Guard roles={['Moderator']}><SosDetail /></Guard>} />
           {/* /legal-updates/new and /legal-updates/:id share one editor */}
           <Route path="/legal-updates/:id" element={<Guard roles={['Moderator']}><LegalUpdateEditor /></Guard>} />
+          {/* "Who used it": one coupon, or every coupon given to one advocate (super only) */}
+          <Route path="/coupons/:id/uses" element={<Guard roles={[]}><CouponUses /></Guard>} />
+          <Route path="/coupons/given-to/:advocateId" element={<Guard roles={[]}><CouponUses /></Guard>} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/settings" element={<Guard roles={[]}><Settings /></Guard>} />
           <Route path="*" element={<NotFound />} />

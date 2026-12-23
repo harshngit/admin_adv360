@@ -130,6 +130,29 @@ export const adminApi = {
   createUploadTicket: (body) => api.post('/files/uploads', body),
   completeUpload: (fid) => api.post(`/files/${id(fid)}/complete`),
 
+  /* Subscription plans (super). Prices are paise. */
+  /** query: audience=client|advocate, includeArchived=true|false → { items, nextCursor: null } */
+  listPlans: (query) => api.get('/plans', query),
+  createPlan: (body) => api.post('/plans', body, IDEM),
+  /** Send only changed fields; entitlements always as the full set (missing keys become unlimited). */
+  updatePlan: (pid, patch) => api.patch(`/plans/${id(pid)}`, patch),
+  /** Hides it for good (no restore). Free plan → 409 PLAN_FREE_LOCKED. */
+  archivePlan: (pid) => api.post(`/plans/${id(pid)}/archive`),
+  /** All non-archived ids of one audience, in the new order → { items } */
+  reorderPlans: (ids) => api.post('/plans/reorder', { ids }),
+
+  /* Discount coupons (super). Fixed values / caps are paise. Every call is audited. */
+  /** query: assignedTo, assigned=true|false, active=true|false, q, sort=newest|most_used, cursor, limit (1–100) */
+  listCoupons: (query) => api.get('/coupons', query),
+  /** assignedToUserId must be an advocate (else 422 COUPON_ASSIGNEE_NOT_ADVOCATE). */
+  createCoupon: (body) => api.post('/coupons', body, IDEM),
+  /** code and kind can't change. { isActive: false } turns off; { assignedToUserId: null } takes it away. */
+  updateCoupon: (cid, patch) => api.patch(`/coupons/${id(cid)}`, patch),
+  /** Who used one coupon. query: from (incl.), to (excl.), cursor, limit. Phone/email come masked. */
+  listCouponRedemptions: (cid, query) => api.get(`/coupons/${id(cid)}/redemptions`, query),
+  /** Uses across coupons. query: assignedTo, couponId, from, to, cursor, limit. With assignedTo → also { summary }. */
+  listAllCouponRedemptions: (query) => api.get('/coupon-redemptions', query),
+
   /* Background jobs (super) */
   listBackgroundJobs: () => api.get('/jobs'),
 };
