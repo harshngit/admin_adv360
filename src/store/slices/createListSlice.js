@@ -21,11 +21,14 @@ export function replaceOrDrop(state, item, matches = statusMatches) {
  *   fetchList(params)  replaces the list using new filters
  *   fetchMore()        appends the next page with the same filters
  * Feature slices add their own thunks through `extraReducers(builder)`.
+ * keep: { stateKey: (response) => value } stores extra parts of the first page's response (e.g. a summary).
  */
-export function createListSlice(name, fetcher, { normalize = (x) => x, extraState, extraReducers, reducers } = {}) {
+export function createListSlice(name, fetcher, { normalize = (x) => x, extraState, extraReducers, reducers, keep = {} } = {}) {
   const fetchList = apiThunk(`${name}/fetchList`, async (params = {}) => {
-    const { items, nextCursor } = toList(await fetcher(params));
-    return { items: items.map(normalize), nextCursor };
+    const res = await fetcher(params);
+    const { items, nextCursor } = toList(res);
+    const kept = Object.fromEntries(Object.entries(keep).map(([k, pick]) => [k, pick(res)]));
+    return { items: items.map(normalize), nextCursor, kept };
   });
 
   const fetchMore = apiThunk(
@@ -79,6 +82,7 @@ export function createListSlice(name, fetcher, { normalize = (x) => x, extraStat
           state.status = 'succeeded';
           state.items = payload.items;
           state.nextCursor = payload.nextCursor;
+          Object.assign(state, payload.kept);
         })
         .addCase(fetchList.rejected, (state, { payload, meta, error }) => {
           if (meta.requestId !== state.requestId) return;

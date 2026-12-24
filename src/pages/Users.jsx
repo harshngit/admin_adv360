@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { Eye, Loader2, RotateCcw, RotateCw, Search, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
+import { Eye, Layers, Loader2, RotateCcw, RotateCw, Search, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Panel, { DetailList, ErrorState, LoadMore } from '../components/ui/Panel';
 import DataTable from '../components/ui/DataTable';
@@ -12,6 +12,7 @@ import Select from '../components/ui/Select';
 import Modal from '../components/ui/Modal';
 import { inputClass } from '../components/ui/FormField';
 import SosControls from '../components/SosControls';
+import UserSubscriptions from '../components/UserSubscriptions';
 import { bulkDeleteUsers, deleteUser, fetchMoreUsers, fetchUsers, restoreUser } from '../store/slices/usersSlice';
 import { addToast } from '../store/slices/uiSlice';
 import { selectRoles } from '../store/slices/authSlice';
@@ -229,6 +230,8 @@ export default function Users() {
   const roles = useSelector(selectRoles);
   const canSeeAdvocate = canAccess(roles, ['Verifier']);
   const canSos = canAccess(roles, ['Moderator']); // SOS controls: moderator, super
+  const isSuper = canAccess(roles, []); // plans & payments: super only
+  const [plansOf, setPlansOf] = useState(null); // { id, name } for the "their plans" pop-up
   const { items, nextCursor, status, moreStatus, error, params } = useSelector((s) => s.users);
   const [role, setRole] = useState(params.role || '');
   const [q, setQ] = useState(params.q || '');
@@ -435,11 +438,12 @@ export default function Users() {
           onRowClick={setOpen}
           rowMenu={(r) => [
             { label: 'View details', icon: Eye, onClick: () => setOpen(r) },
+            isSuper && { label: 'Plans & payments', icon: Layers, onClick: () => setPlansOf({ id: r.id, name: r.name }) },
             { divider: true },
             r.deleted
               ? { label: r.canRestore ? 'Restore account' : 'Restore window passed', icon: RotateCcw, tone: 'success', disabled: !r.canRestore, onClick: () => setRestoring(r) }
               : { label: 'Delete account', icon: Trash2, tone: 'danger', onClick: () => setDeleting([r]) },
-          ]}
+          ].filter(Boolean)}
           emptyText={anyFilter || role ? 'No users match these filters' : 'No users yet'}
         />
         <LoadMore count={items.length} hasMore={Boolean(nextCursor)} loading={moreStatus === 'loading'} onLoadMore={() => dispatch(fetchMoreUsers())} noun="users" />
@@ -525,6 +529,7 @@ export default function Users() {
         )}
       </Modal>
 
+      {plansOf && <UserSubscriptions user={plansOf} onClose={() => setPlansOf(null)} />}
       {deleting && (
         <DeleteUsersDialog
           users={deleting}

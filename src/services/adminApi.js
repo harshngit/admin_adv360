@@ -153,6 +153,22 @@ export const adminApi = {
   /** Uses across coupons. query: assignedTo, couponId, from, to, cursor, limit. With assignedTo → also { summary }. */
   listAllCouponRedemptions: (query) => api.get('/coupon-redemptions', query),
 
+  /* Payments (super). Razorpay ids, phone and email come masked. The list is audited (payment.list). */
+  /**
+   * query: status, from / to (createdAt, UTC), planId, couponId, couponCode, q (name / email / phone),
+   * audience (client|advocate = buyer), provider (razorpay|coupon-100), userId, cursor, limit (1–100)
+   * → { items, nextCursor, summary }
+   */
+  listPayments: (query) => api.get('/payments', query),
+  /** Same item + ledger (read-only history). Audited (payment.view). */
+  getPayment: (pid) => api.get(`/payments/${id(pid)}`),
+  /** Full refund; ends the plan at once. Only `granted` orders. reason 3–300. */
+  refundPayment: (pid, reason) => api.post(`/payments/${id(pid)}/refund`, { reason }, IDEM),
+  /** Same filters as the list, max 5000 rows → CSV text. Audited (payment.export). */
+  exportPaymentsCsv: (query) => api.get('/payments/export.csv', query, { raw: true }),
+  /** A user's plans, newest first (cursor). Audited (user.subscriptions.view). */
+  listUserSubscriptions: (uid, query) => api.get(`/users/${id(uid)}/subscriptions`, query),
+
   /* Background jobs (super) */
   listBackgroundJobs: () => api.get('/jobs'),
 };

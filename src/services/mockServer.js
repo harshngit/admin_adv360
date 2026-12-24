@@ -3,6 +3,7 @@
 import * as seed from '../data/mockData';
 import { createExtraDb, handleExtra } from './mockExtra';
 import { createCouponsDb, createPlansDb, handleCoupons, handlePlans } from './mockPlans';
+import { createPaymentsDb, handlePayments } from './mockPayments';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -197,6 +198,7 @@ Object.assign(clients[8], { status: 'deleted' }, deletedInfo(40));
 const x = createExtraDb({ uuid, ME, users, advocates, courts });
 const plans = createPlansDb({ uuid });
 const couponDb = createCouponsDb({ uuid, plans, users });
+const payDb = createPaymentsDb({ uuid, plans, users, couponDb });
 
 /* ------------------------------ Helpers ------------------------------ */
 
@@ -598,6 +600,8 @@ async function route(method, path, { body, query = {}, headers, ApiError }) {
   if (planRes !== undefined) return planRes;
   const couponRes = handleCoupons({ is, body, query, fail, invalid, log, uuid, now, page, plans, users, couponDb });
   if (couponRes !== undefined) return couponRes;
+  const payRes = handlePayments({ is, body, query, fail, invalid, log, now, page, plans, users, couponDb, payDb });
+  if (payRes !== undefined) return payRes;
 
   // Notifications, credits, SOS, court requests, limitation rules, reports, careers, legal updates, files, jobs.
   const extra = handleExtra({ method, path, is, body, query, fail, invalid, log, page, uuid, now, ME, db: { users, advocates, courts }, x });

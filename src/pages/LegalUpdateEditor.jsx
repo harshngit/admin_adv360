@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  Archive, ArrowLeft, FileText, History, Loader2, Paperclip, RotateCcw, Save, Send, Trash2, Undo2, Upload, X,
+  AlertCircle, Archive, ArrowLeft, Clock, ExternalLink, FileText, History, Loader2, Lock, Paperclip, RotateCcw, Save, Send, Trash2, Undo2, Upload, X,
 } from 'lucide-react';
-import Panel, { ErrorState } from '../components/ui/Panel';
+import Panel, { DetailList, ErrorState } from '../components/ui/Panel';
+import NewsImage from '../components/NewsImage';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
@@ -17,8 +18,42 @@ import { addToast } from '../store/slices/uiSlice';
 import { fieldErrors } from '../store/apiThunk';
 import { humanize } from '../services/normalize';
 import { uploadPdf } from '../services/upload';
-import { UPDATE_CATEGORIES, UPDATE_TONE } from './LegalUpdates';
-import { cn, formatDateTime } from '../utils/helpers';
+import { UPDATE_CATEGORIES, UPDATE_TONE, isNews, originalLinkOf, publisherOf } from './LegalUpdates';
+import { cn, formatDate, formatDateTime } from '../utils/helpers';
+
+/** How the update looks in the app's feed: photo, category, title, summary, publisher. */
+function FeedPreview({ u, form, readOnly }) {
+  const link = originalLinkOf(u);
+  const when = u.publishedAt || u.updatedAt;
+  return (
+    <Panel className="overflow-hidden">
+      <div className="grid md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <NewsImage src={u.imageUrl} alt={form.title} label={publisherOf(u)} className="aspect-video h-full w-full md:aspect-auto md:min-h-56" />
+        <div className="flex flex-col p-5">
+          <p className="text-[11px] font-semibold tracking-wider text-navy uppercase">
+            {[humanize(form.category), form.court].filter(Boolean).join(' · ')}
+          </p>
+          <h2 className="mt-1.5 font-display text-xl leading-snug font-semibold text-ink">{form.title || 'Untitled update'}</h2>
+          {form.excerpt && <p className="mt-2 text-sm leading-6 text-ink-2">{form.excerpt}</p>}
+          <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-4 text-xs text-ink-3">
+            <span className="font-medium text-ink-2">{publisherOf(u)}</span>
+            {when && <span>· {formatDate(when)}</span>}
+            {u.readMins ? <span className="flex items-center gap-1">· <Clock className="h-3 w-3" /> {u.readMins} min read</span> : null}
+            {link && (
+              <a href={link} target="_blank" rel="noreferrer noopener" className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-navy hover:bg-navy-soft">
+                Read the original article <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+          {u.attribution && <p className="mt-2 text-[11px] text-ink-4">{u.attribution}</p>}
+        </div>
+      </div>
+      <p className="border-t border-line bg-surface-sunk/50 px-5 py-2 text-xs text-ink-3">
+        How it looks in the app’s Updates feed.{readOnly ? '' : ' Changes to the title, summary and category show here as you type.'}
+      </p>
+    </Panel>
+  );
+}
 
 const EMPTY = { title: '', category: 'judgment', source: 'Advo360 Editorial', court: '', excerpt: '', bodyMd: '', sourceUrl: '' };
 const TEXT_FIELDS = ['title', 'category', 'source', 'court', 'excerpt', 'bodyMd', 'sourceUrl'];
@@ -94,6 +129,8 @@ export default function LegalUpdateEditor() {
     ? TEXT_FIELDS.some((k) => form[k] !== EMPTY[k]) || file !== undefined
     : Boolean(update) && (TEXT_FIELDS.some((k) => (form[k] ?? '') !== (update[k] ?? '')) || file !== undefined);
 
+  // Imported news is read-only: shown as the publisher wrote it. Admins only decide whether it appears.
+  const news = isNews(update);
   const validate = () => {
     const local = {};
     if (!form.title.trim()) local.title = 'Required.';
@@ -106,7 +143,7 @@ export default function LegalUpdateEditor() {
   };
 
   const save = async () => {
-    if (!validate()) return null;
+    if (news || !validate()) return null;
     const nullable = (v) => (v.trim() ? v.trim() : null);
     const body = {
       title: form.title.trim(), category: form.category, source: form.source.trim() || 'Advo360 Editorial', excerpt: form.excerpt.trim(),
@@ -198,21 +235,26 @@ export default function LegalUpdateEditor() {
     <div className="space-y-6">
       <div>
         <BackLink />
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h1 className="font-display text-[28px] leading-tight font-semibold tracking-tight text-ink">
+        {/* Title takes the free space; the buttons stay on one row beside it (top-aligned for long titles). */}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
+          <div className="min-w-0 lg:flex-1">
+            <h1 className="font-display text-[28px] leading-tight font-semibold tracking-tight wrap-break-word text-ink">
               {isNew ? 'New legal update' : form.title || 'Untitled update'}
             </h1>
             {update && (
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-3">
-                <Badge tone={UPDATE_TONE[st]}>{humanize(st)}</Badge>
-                <span>Version {update.version} · last edited {formatDateTime(update.updatedAt)}</span>
+                <Badge tone={UPDATE_TONE[st] || 'slate'}>{humanize(st)}</Badge>
+                {news ? (
+                  <span className="inline-flex items-center gap-1"><Lock className="h-3.5 w-3.5" /> Imported news · read only</span>
+                ) : (
+                  <span>Version {update.version} · last edited {formatDateTime(update.updatedAt)}</span>
+                )}
                 {update.notifiedAt && <span>· users notified {formatDateTime(update.notifiedAt)}</span>}
               </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {update && <Button variant="ghost" icon={History} onClick={openRevisions}>Revisions</Button>}
+          <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap lg:pt-1">
+            {update && !news && <Button variant="ghost" icon={History} onClick={openRevisions}>Revisions</Button>}
             {update && st !== 'published' && <Button variant="ghost" icon={Trash2} className="text-oxblood hover:bg-oxblood-soft hover:text-oxblood" onClick={() => setDialog('delete')}>Delete</Button>}
             {st === 'published' && (
               <>
@@ -221,10 +263,12 @@ export default function LegalUpdateEditor() {
               </>
             )}
             {st === 'archived' && <Button variant="secondary" icon={RotateCcw} disabled={Boolean(busy)} onClick={() => run('unpublish', unpublishUpdate(id), 'Moved back to draft')}>Back to draft</Button>}
-            <Button variant="secondary" icon={busy === 'save' ? undefined : Save} onClick={save} disabled={Boolean(busy) || Boolean(uploadStep) || (!isNew && !dirty)}>
-              {busy === 'save' && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isNew ? 'Save draft' : 'Save'}
-            </Button>
+            {!news && (
+              <Button variant="secondary" icon={busy === 'save' ? undefined : Save} onClick={save} disabled={Boolean(busy) || Boolean(uploadStep) || (!isNew && !dirty)}>
+                {busy === 'save' && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isNew ? 'Save draft' : 'Save'}
+              </Button>
+            )}
             {update && st !== 'published' && (
               <Button icon={Send} disabled={Boolean(busy) || dirty} title={dirty ? 'Save your changes first' : undefined} onClick={() => { setOriginal(false); setNotify(true); setDialog('publish'); }}>
                 Publish
@@ -238,13 +282,55 @@ export default function LegalUpdateEditor() {
       {st === 'published' && dirty && (
         <p className="rounded-xl bg-amber-soft px-3.5 py-3 text-sm text-amber">This update is live. Saving changes the published version immediately (the old one is kept under Revisions).</p>
       )}
+      {update?.rejectReason && (
+        <p className="flex items-start gap-2 rounded-xl bg-oxblood-soft px-3.5 py-3 text-sm text-oxblood">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span><span className="font-semibold">Rejected in review:</span> {update.rejectReason}</span>
+        </p>
+      )}
+
+      {update && <FeedPreview u={update} form={form} readOnly={news} />}
 
       <div className="grid gap-6 lg:grid-cols-3">
+        {news ? (
+          <Panel className="lg:col-span-2" title="Article" subtitle="Exactly as imported. This can't be edited.">
+            <div className="space-y-5 px-5 pb-5">
+              <p className="flex items-start gap-2.5 rounded-xl bg-surface-sunk px-4 py-3 text-sm text-ink-2">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" />
+                <span>
+                  News is shown as {publisherOf(update)} wrote it, with a link to the original article, so the title, summary and photo
+                  can’t be changed here. You can still publish, unpublish, archive or delete it.
+                </span>
+              </p>
+              <DetailList
+                items={[
+                  ['Title', update.title, { full: true }],
+                  ['Summary', update.excerpt, { full: true }],
+                  ['Category', humanize(update.category)],
+                  ['Court', update.court],
+                ]}
+              />
+              {update.bodyMd ? (
+                <div>
+                  <p className="mb-2 text-xs font-medium tracking-wide text-ink-3 uppercase">Body</p>
+                  <div className="rounded-lg border border-line p-4"><MarkdownPreview text={update.bodyMd} /></div>
+                </div>
+              ) : (
+                <p className="text-sm text-ink-3">No article text is stored. People in the app tap through to read it on the publisher’s website.</p>
+              )}
+            </div>
+          </Panel>
+        ) : (
         <Panel className="lg:col-span-2">
           <div className="space-y-5 p-5">
             {f('title', 'Title', { required: true, placeholder: 'Supreme Court clarifies…' })}
             <div className="grid gap-4 sm:grid-cols-2">
-              {f('category', 'Category', { type: 'select', required: true, options: UPDATE_CATEGORIES.map((c) => ({ value: c, label: humanize(c) })) })}
+              {f('category', 'Category', {
+                type: 'select',
+                required: true,
+                // Imported news can use categories outside our list (e.g. high_courts); keep them selectable.
+                options: [...new Set([...UPDATE_CATEGORIES, form.category].filter(Boolean))].map((c) => ({ value: c, label: humanize(c) })),
+              })}
               {f('court', 'Court', { placeholder: 'Supreme Court of India' })}
             </div>
             {f('excerpt', 'Summary', { type: 'textarea', rows: 2, required: true, hint: 'One or two lines shown in the feed.' })}
@@ -267,8 +353,46 @@ export default function LegalUpdateEditor() {
             </div>
           </div>
         </Panel>
+        )}
 
         <div className="space-y-6">
+          {update && (
+            <Panel title="Where it came from" subtitle={news ? 'Imported automatically from a news feed' : 'Written by our team'}>
+              <div className="px-5 pb-5">
+                <DetailList
+                  items={[
+                    ['Type', news ? 'News article' : 'Our write-up'],
+                    ['Publisher', publisherOf(update)],
+                    update.originalUrl && [
+                      'Original article',
+                      <a key="o" href={update.originalUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 break-all text-navy hover:underline">
+                        {update.originalUrl.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]} <ExternalLink className="h-3 w-3 shrink-0" />
+                      </a>,
+                      { full: true },
+                    ],
+                    update.attribution && ['Credit line', update.attribution, { full: true }],
+                    update.matchedSearch && ['Found by search', humanize(update.matchedSearch)],
+                    ['Read time', update.readMins ? `${update.readMins} min` : null],
+                    update.importedAt && ['Imported', formatDateTime(update.importedAt)],
+                    ['Reviewed', update.reviewedAt ? formatDateTime(update.reviewedAt) : news ? 'Not reviewed yet' : null],
+                    ['Published', update.publishedAt ? formatDateTime(update.publishedAt) : 'Not yet'],
+                    ['Created', formatDateTime(update.createdAt)],
+                    update.notifiedAt && ['Users notified', formatDateTime(update.notifiedAt)],
+                    update.rejectReason && ['Reject reason', update.rejectReason, { full: true }],
+                  ]}
+                />
+                {update.imageUrl && (
+                  <p className="mt-4 text-xs text-ink-3">
+                    The photo comes from the publisher’s website.{' '}
+                    <a href={update.imageUrl} target="_blank" rel="noreferrer noopener" className="text-navy hover:underline">Open photo</a>
+                  </p>
+                )}
+              </div>
+            </Panel>
+          )}
+          {/* Credit, link and PDF can't be changed on imported news. */}
+          {!news && (
+          <>
           <Panel title="Source">
             <div className="space-y-4 px-5 pb-5">
               {f('source', 'Credited to', { hint: 'Default: Advo360 Editorial' })}
@@ -312,6 +436,8 @@ export default function LegalUpdateEditor() {
               <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-3"><Paperclip className="h-3.5 w-3.5" /> Uploading is checked and stored securely.</p>
             </div>
           </Panel>
+          </>
+          )}
         </div>
       </div>
 
@@ -339,7 +465,14 @@ export default function LegalUpdateEditor() {
         <div className="space-y-4 text-sm">
           <label className="flex items-start gap-2.5 rounded-xl border border-line-strong p-3 text-ink-2">
             <input type="checkbox" checked={original} onChange={(e) => setOriginal(e.target.checked)} className="mt-0.5 h-4 w-4 accent-navy" />
-            <span><span className="font-medium text-ink">This is our own writing.</span> No copied articles or scraped text.</span>
+            {news ? (
+              <span>
+                <span className="font-medium text-ink">This is a news link.</span> The app shows only the title, the short summary and the photo,
+                credited to {publisherOf(update)}, with a link to the original article. No copied article text.
+              </span>
+            ) : (
+              <span><span className="font-medium text-ink">This is our own writing.</span> No copied articles or scraped text.</span>
+            )}
           </label>
           <label className="flex items-start gap-2.5 text-ink-2">
             <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="mt-0.5 h-4 w-4 accent-navy" />

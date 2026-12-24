@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, Briefcase, Copy, Loader2 } from 'lucide-react';
+import { ArrowLeft, Briefcase, Copy, CreditCard, Loader2 } from 'lucide-react';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import { ErrorState } from '../components/ui/Panel';
@@ -109,7 +109,12 @@ function OneCoupon({ id }) {
             <span>· {describeDates(coupon)}</span>
           </p>
         </div>
-        <Button variant="secondary" icon={Copy} onClick={copy}>Copy code</Button>
+        <div className="flex flex-wrap gap-2">
+          <Link to={`/payments?couponId=${encodeURIComponent(coupon.id)}`} className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium text-ink-2 transition hover:bg-surface-sunk hover:text-ink">
+            <CreditCard className="h-4 w-4" /> Payments with this code
+          </Link>
+          <Button variant="secondary" icon={Copy} onClick={copy}>Copy code</Button>
+        </div>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">

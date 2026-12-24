@@ -27,6 +27,8 @@ import Notifications from './pages/Notifications';
 import Plans from './pages/Plans';
 import Coupons from './pages/Coupons';
 import CouponUses from './pages/CouponUses';
+import Payments from './pages/Payments';
+import PaymentDetail from './pages/PaymentDetail';
 import { livePages, canAccess } from './config/resources';
 import { selectRoles } from './store/slices/authSlice';
 
@@ -46,6 +48,7 @@ const LIVE_COMPONENTS = {
   backgroundJobs: BackgroundJobs,
   plans: Plans,
   coupons: Coupons,
+  payments: Payments,
 };
 
 function Guard({ roles, children }) {
@@ -85,6 +88,7 @@ export default function App() {
           {/* "Who used it": one coupon, or every coupon given to one advocate (super only) */}
           <Route path="/coupons/:id/uses" element={<Guard roles={[]}><CouponUses /></Guard>} />
           <Route path="/coupons/given-to/:advocateId" element={<Guard roles={[]}><CouponUses /></Guard>} />
+          <Route path="/payments/:id" element={<Guard roles={[]}><PaymentDetail /></Guard>} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/settings" element={<Guard roles={[]}><Settings /></Guard>} />
           <Route path="*" element={<NotFound />} />

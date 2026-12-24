@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BriefcaseBusiness, CalendarDays, Cog, Flag, History, Landmark, Layers, MapPinPlus, Newspaper, Siren, TicketPercent, Timer, UserCog, Users,
+  BadgeCheck, BriefcaseBusiness, CreditCard, CalendarDays, Cog, Flag, History, Landmark, Layers, MapPinPlus, Newspaper, Siren, TicketPercent, Timer, UserCog, Users,
 } from 'lucide-react';
 
 /**
@@ -20,6 +20,7 @@ export const livePages = [
   { key: 'legalUpdates', path: '/legal-updates', title: 'Legal updates', icon: Newspaper, group: 'Legal data', roles: ['Moderator'] },
   { key: 'plans', path: '/plans', title: 'Plans & pricing', icon: Layers, group: 'Billing', roles: [] },
   { key: 'coupons', path: '/coupons', title: 'Coupons', icon: TicketPercent, group: 'Billing', roles: [] },
+  { key: 'payments', path: '/payments', title: 'Payments', icon: CreditCard, group: 'Billing', roles: [] },
   { key: 'auditLogs', path: '/audit-log', title: 'Audit log', icon: History, group: 'Setup', roles: [] },
   { key: 'backgroundJobs', path: '/background-jobs', title: 'Background jobs', icon: Cog, group: 'Setup', roles: [] },
 ];

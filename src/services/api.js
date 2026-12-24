@@ -97,7 +97,8 @@ function buildQuery(query) {
   return s ? `?${s}` : '';
 }
 
-async function send(path, { method = 'GET', body, query, auth = true, idempotent = false }) {
+/** raw: resolve with the response text instead of parsed JSON (e.g. CSV downloads). */
+async function send(path, { method = 'GET', body, query, auth = true, idempotent = false, raw = false }) {
   const headers = {};
   if (auth && tokens.access) headers.Authorization = `Bearer ${tokens.access}`;
   if (idempotent) headers['Idempotency-Key'] = newIdempotencyKey();
@@ -121,6 +122,7 @@ async function send(path, { method = 'GET', body, query, auth = true, idempotent
   }
   if (res.status === 204) return null;
   const text = await res.text();
+  if (raw && res.ok) return text;
   let data = null;
   try {
     data = text ? JSON.parse(text) : null;

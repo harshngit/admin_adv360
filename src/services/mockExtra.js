@@ -138,7 +138,29 @@ export function createExtraDb({ uuid, ME, users, advocates, courts }) {
     bodyMd: `## What happened\n\n${title}.\n\n## What it means for you\n\n- Check your pending matters\n- Read the **full text** before relying on it\n\nSource: [official website](https://main.sci.gov.in/)`,
     sourceUrl: 'https://main.sci.gov.in/', file: null, updatedAt: ago(DAY * (i + 1)), status, version: 1 + i, publishedAt: status !== 'draft' ? ago(DAY * (i + 2)) : null,
     notifiedAt: status === 'published' ? ago(DAY * (i + 2)) : null, createdAt: ago(DAY * (i + 5)),
+    sourceType: 'editorial', imageUrl: null,
   }));
+  // Imported news (bodyMd null): photo, publisher and a link to the original article.
+  [
+    ['Competent care: on the High Court and the Maharashtra Homoeopathic (Amendment) Act', 'high_courts', 'published', 'The Hindu',
+      'The striking down of Sections 2-5 of the Maharashtra Homoeopathic (Amendment) Act is effectively a referendum on the need for reasonable limits on State innovation vis-à-vis health-care delivery',
+      'https://www.thehindu.com/opinion/editorial/competent-care-on-the-striking-down-of-the-maharashtra-homoeopathic-amendment-act/article71849141.ece',
+      'https://www.thehindu.com/static/content/images/20260921062859/editorialLeadImg.jpg', 'bombay_hc', null],
+    ['Supreme Court seeks Centre’s reply on plea over undertrial prisoners', 'supreme_court', 'draft', 'Indian Express',
+      'A bench asked the Union government to respond within four weeks to a petition on the long detention of undertrials across States.',
+      'https://indianexpress.com/', 'https://picsum.photos/seed/advo-court/800/450', 'supreme_court', null],
+    ['Delhi High Court issues guidelines on e-filing of commercial suits', 'high_courts', 'draft', 'LiveLaw',
+      'Fresh practice directions cover page limits, bookmarking and the format of statements of truth for commercial suits.',
+      'https://www.livelaw.in/', null, 'delhi_hc', 'Duplicate of an update we already published.'],
+  ].forEach(([title, category, status, publisher, excerpt, url, imageUrl, matchedSearch, rejectReason], i) => {
+    updates.unshift({
+      id: uuid(), title, category, source: publisher, excerpt, court: null, readMins: 1, bodyMd: null, sourceUrl: url, file: null,
+      status, version: 1, publishedAt: status === 'published' ? ago(3.6e6 * (12 + i)) : null, notifiedAt: null,
+      createdAt: ago(3.6e6 * (2 + i)), updatedAt: ago(3.6e6 * (2 + i)),
+      sourceType: 'news', publisher, originalUrl: url, imageUrl, attribution: 'Powered by NewsData.io', matchedSearch,
+      importedAt: ago(3.6e6 * (2 + i)), reviewedAt: rejectReason ? ago(3.6e6) : null, rejectReason,
+    });
+  });
   const revisions = {};
 
   const backgroundJobs = {
@@ -492,7 +514,8 @@ export function handleExtra(ctx) {
   }
 
   /* Legal updates */
-  const CATS = ['judgment', 'legislation', 'notification', 'court_practice', 'bar_council', 'other'];
+  // Editorial categories plus the ones imported news uses.
+  const CATS = ['judgment', 'legislation', 'notification', 'court_practice', 'bar_council', 'other', 'supreme_court', 'high_courts'];
   const checkUpdate = (b, partial) => {
     const fields = [];
     if (!partial || b.title !== undefined) if (!String(b.title || '').trim()) fields.push({ path: 'title', message: 'Required.' });
