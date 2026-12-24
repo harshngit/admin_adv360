@@ -84,7 +84,7 @@ export default function App() {
           <Route path="/advocates/:id" element={<Guard roles={['Verifier']}><AdvocateProfile /></Guard>} />
           <Route path="/sos/:id" element={<Guard roles={['Moderator']}><SosDetail /></Guard>} />
           {/* /legal-updates/new and /legal-updates/:id share one editor */}
-          <Route path="/legal-updates/:id" element={<Guard roles={['Moderator']}><LegalUpdateEditor /></Guard>} />
+          <Route path="/legal-updates/:id" element={<Guard roles={['Moderator', 'Verifier']}><LegalUpdateEditor /></Guard>} />
           {/* "Who used it": one coupon, or every coupon given to one advocate (super only) */}
           <Route path="/coupons/:id/uses" element={<Guard roles={[]}><CouponUses /></Guard>} />
           <Route path="/coupons/given-to/:advocateId" element={<Guard roles={[]}><CouponUses /></Guard>} />

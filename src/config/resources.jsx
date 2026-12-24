@@ -17,7 +17,8 @@ export const livePages = [
   { key: 'courtRequests', path: '/court-requests', title: 'Court requests', icon: MapPinPlus, group: 'Legal data', roles: ['Moderator'] },
   { key: 'courtHolidays', path: '/court-holidays', title: 'Court holidays', icon: CalendarDays, group: 'Legal data', roles: ['Moderator'] },
   { key: 'limitationRules', path: '/limitation-rules', title: 'Limitation rules', icon: Timer, group: 'Legal data', roles: ['Moderator'] },
-  { key: 'legalUpdates', path: '/legal-updates', title: 'Legal updates', icon: Newspaper, group: 'Legal data', roles: ['Moderator'] },
+  // Every admin writes blogs; imported news inside it is moderator / super only.
+  { key: 'legalUpdates', path: '/legal-updates', title: 'News & blogs', icon: Newspaper, group: 'Legal data', roles: ['Moderator', 'Verifier'] },
   { key: 'plans', path: '/plans', title: 'Plans & pricing', icon: Layers, group: 'Billing', roles: [] },
   { key: 'coupons', path: '/coupons', title: 'Coupons', icon: TicketPercent, group: 'Billing', roles: [] },
   { key: 'payments', path: '/payments', title: 'Payments', icon: CreditCard, group: 'Billing', roles: [] },

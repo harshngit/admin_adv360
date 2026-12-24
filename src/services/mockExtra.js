@@ -138,7 +138,13 @@ export function createExtraDb({ uuid, ME, users, advocates, courts }) {
     bodyMd: `## What happened\n\n${title}.\n\n## What it means for you\n\n- Check your pending matters\n- Read the **full text** before relying on it\n\nSource: [official website](https://main.sci.gov.in/)`,
     sourceUrl: 'https://main.sci.gov.in/', file: null, updatedAt: ago(DAY * (i + 1)), status, version: 1 + i, publishedAt: status !== 'draft' ? ago(DAY * (i + 2)) : null,
     notifiedAt: status === 'published' ? ago(DAY * (i + 2)) : null, createdAt: ago(DAY * (i + 5)),
-    sourceType: 'editorial', imageUrl: null,
+    // Blogs: written by an admin, optional cover image (coverFileId → coverImage in responses).
+    sourceType: 'editorial', imageUrl: null, coverFileId: i < 2 ? `democover${i}` : null,
+    authorId: i % 2 === 0 ? ME.id : 'demo-author-2', authorName: i % 2 === 0 ? null : 'Rohan Deshmukh',
+    metaTitle: i === 0 ? 'Anticipatory bail without a time limit | Advo360' : null,
+    metaDescription: i === 0 ? 'What the Supreme Court said about anticipatory bail, and what it means for your clients.' : null,
+    canonicalUrl: null,
+    metaLinks: i === 0 ? [{ label: 'Supreme Court of India', url: 'https://main.sci.gov.in/' }] : [],
   }));
   // Imported news (bodyMd null): photo, publisher and a link to the original article.
   [
@@ -146,10 +152,10 @@ export function createExtraDb({ uuid, ME, users, advocates, courts }) {
       'The striking down of Sections 2-5 of the Maharashtra Homoeopathic (Amendment) Act is effectively a referendum on the need for reasonable limits on State innovation vis-à-vis health-care delivery',
       'https://www.thehindu.com/opinion/editorial/competent-care-on-the-striking-down-of-the-maharashtra-homoeopathic-amendment-act/article71849141.ece',
       'https://www.thehindu.com/static/content/images/20260921062859/editorialLeadImg.jpg', 'bombay_hc', null],
-    ['Supreme Court seeks Centre’s reply on plea over undertrial prisoners', 'supreme_court', 'draft', 'Indian Express',
+    ['Supreme Court seeks Centre’s reply on plea over undertrial prisoners', 'supreme_court', 'pending', 'Indian Express',
       'A bench asked the Union government to respond within four weeks to a petition on the long detention of undertrials across States.',
       'https://indianexpress.com/', 'https://picsum.photos/seed/advo-court/800/450', 'supreme_court', null],
-    ['Delhi High Court issues guidelines on e-filing of commercial suits', 'high_courts', 'draft', 'LiveLaw',
+    ['Delhi High Court issues guidelines on e-filing of commercial suits', 'high_courts', 'rejected', 'LiveLaw',
       'Fresh practice directions cover page limits, bookmarking and the format of statements of truth for commercial suits.',
       'https://www.livelaw.in/', null, 'delhi_hc', 'Duplicate of an update we already published.'],
   ].forEach(([title, category, status, publisher, excerpt, url, imageUrl, matchedSearch, rejectReason], i) => {
@@ -513,68 +519,126 @@ export function handleExtra(ctx) {
     return { ...sosView(s), requesterSuspended: false };
   }
 
-  /* Legal updates */
+  /* Legal updates: blogs (sourceType editorial, written by admins) and imported news (read-only) */
   // Editorial categories plus the ones imported news uses.
   const CATS = ['judgment', 'legislation', 'notification', 'court_practice', 'bar_council', 'other', 'supreme_court', 'high_courts'];
+  const ready = (fileId, purpose) => x.uploads[fileId]?.complete && x.uploads[fileId].purpose === purpose;
   const checkUpdate = (b, partial) => {
     const fields = [];
-    if (!partial || b.title !== undefined) if (!String(b.title || '').trim()) fields.push({ path: 'title', message: 'Required.' });
+    if (!partial || b.title !== undefined) {
+      if (!String(b.title || '').trim()) fields.push({ path: 'title', message: 'Required.' });
+      else if (String(b.title).length > 200) fields.push({ path: 'title', message: 'At most 200 characters.' });
+    }
     if (!partial || b.category !== undefined) if (!CATS.includes(b.category)) fields.push({ path: 'category', message: 'Pick a category.' });
-    if (!partial || b.excerpt !== undefined) if (!String(b.excerpt || '').trim()) fields.push({ path: 'excerpt', message: 'Required.' });
+    if (!partial || b.excerpt !== undefined) {
+      if (!String(b.excerpt || '').trim()) fields.push({ path: 'excerpt', message: 'Required.' });
+      else if (String(b.excerpt).length > 300) fields.push({ path: 'excerpt', message: 'At most 300 characters.' });
+    }
     if (!partial || b.bodyMd !== undefined) {
       if (!String(b.bodyMd || '').trim()) fields.push({ path: 'bodyMd', message: 'Required.' });
       else if (/<[a-z!/][^>]*>/i.test(b.bodyMd)) fields.push({ path: 'bodyMd', message: 'No HTML.' });
+      else if (String(b.bodyMd).length > 20000) fields.push({ path: 'bodyMd', message: 'At most 20,000 characters.' });
+      else if (/\]\((?!https:\/\/)[^)]*\)/.test(b.bodyMd)) fields.push({ path: 'bodyMd', message: 'Links must start with https://' });
     }
     if (b.sourceUrl && !String(b.sourceUrl).startsWith('https://')) fields.push({ path: 'sourceUrl', message: 'Links must be https.' });
-    if (b.fileId && !x.uploads[b.fileId]?.complete) fields.push({ path: 'fileId', message: 'Upload not completed.' });
+    // SEO (blogs only, all optional): metaTitle ≤ 70, metaDescription ≤ 160, canonicalUrl https, metaLinks ≤ 10 unique.
+    if (b.metaTitle && String(b.metaTitle).length > 70) fields.push({ path: 'metaTitle', message: 'At most 70 characters.' });
+    if (b.metaDescription && String(b.metaDescription).length > 160) fields.push({ path: 'metaDescription', message: 'At most 160 characters.' });
+    if (b.canonicalUrl && !/^https:\/\/\S+$/.test(b.canonicalUrl)) fields.push({ path: 'canonicalUrl', message: 'One https:// link.' });
+    if (b.metaLinks !== undefined) {
+      if (!Array.isArray(b.metaLinks)) fields.push({ path: 'metaLinks', message: 'A list of links.' });
+      else {
+        if (b.metaLinks.length > 10) fields.push({ path: 'metaLinks', message: 'At most 10 links.' });
+        const seen = new Set();
+        b.metaLinks.forEach((l, i) => {
+          if (!String(l?.label || '').trim() || String(l.label).length > 80) fields.push({ path: `metaLinks.${i}.label`, message: '1 to 80 characters.' });
+          if (!/^https:\/\/\S+$/.test(l?.url || '')) fields.push({ path: `metaLinks.${i}.url`, message: 'Must be an https:// link.' });
+          else if (seen.has(l.url)) fields.push({ path: `metaLinks.${i}.url`, message: 'This link is listed twice.' });
+          seen.add(l?.url);
+        });
+      }
+    }
     return fields;
   };
-  const withFile = (u, b) => {
+  /** Ids that aren't a finished upload of the right kind → 422 FILE_NOT_READY. */
+  const fileProblem = (b) =>
+    (b.fileId && !ready(b.fileId, 'legal_update')) || (b.coverFileId && !ready(b.coverFileId, 'blog_cover'))
+      ? fail(422, 'FILE_NOT_READY', 'That file is not a finished upload of the right kind. Upload it again.')
+      : null;
+  const withFiles = (u, b) => {
     if (b.fileId === null) u.file = null;
     else if (b.fileId) u.file = { id: b.fileId, sizeBytes: x.uploads[b.fileId].sizeBytes, sha256: x.uploads[b.fileId].sha256 };
+    if (b.coverFileId !== undefined) u.coverFileId = b.coverFileId;
+  };
+  /** Response shape: author { id, name } and a short-lived cover link for blogs. */
+  const viewUpdate = (u) => {
+    const { authorId, authorName, coverFileId, ...rest } = u;
+    if (u.sourceType === 'news') return { ...rest, metaTitle: null, metaDescription: null, canonicalUrl: null, metaLinks: [] };
+    const coverImage = coverFileId
+      ? { fileId: coverFileId, url: `https://picsum.photos/seed/${coverFileId}/1200/675`, expiresAt: ahead(9e5), mime: x.uploads[coverFileId]?.mime || 'image/jpeg' }
+      : null;
+    return {
+      ...rest,
+      author: authorId ? { id: authorId, name: authorId === ME.id ? ME.name : authorName } : null,
+      coverImage,
+      imageUrl: coverImage?.url ?? null,
+    };
   };
   if (is('GET', '/updates')) {
     let items = [...x.updates].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    if (query.sourceType) items = items.filter((u) => (u.sourceType || 'editorial') === query.sourceType);
     if (query.status) items = items.filter((u) => u.status === query.status);
-    return page(items, { ...query, limit: query.limit || 20 });
+    return page(items.map(viewUpdate), { ...query, limit: query.limit || 20 });
   }
   if (is('POST', '/updates')) {
     const fields = checkUpdate(body || {}, false);
     if (fields.length) return invalid(fields);
+    const problem = fileProblem(body);
+    if (problem) return problem;
     const u = {
-      id: uuid(), title: body.title, category: body.category, source: body.source || 'Advo360 Editorial', excerpt: body.excerpt, court: body.court ?? null,
-      readMins: Math.max(1, Math.round(String(body.bodyMd).split(/\s+/).length / 200)), bodyMd: body.bodyMd, sourceUrl: body.sourceUrl ?? null, file: null,
+      id: uuid(), sourceType: 'editorial', title: body.title, category: body.category, source: body.source || 'Advo360 Editorial', excerpt: body.excerpt,
+      court: body.court ?? null, readMins: Math.max(1, Math.round(String(body.bodyMd).split(/\s+/).length / 200)), bodyMd: body.bodyMd,
+      sourceUrl: body.sourceUrl ?? null, file: null, coverFileId: null, imageUrl: null, authorId: ME.id, authorName: null,
+      metaTitle: body.metaTitle || null, metaDescription: body.metaDescription || null, canonicalUrl: body.canonicalUrl ?? null, metaLinks: body.metaLinks ?? [],
       updatedAt: now(), status: 'draft', version: 1, publishedAt: null, notifiedAt: null, createdAt: now(),
     };
-    withFile(u, body);
+    withFiles(u, body);
     x.updates.unshift(u);
     log('update.create', 'update', u.id);
-    return u;
+    return viewUpdate(u);
   }
   const findUpdate = (id) => x.updates.find((u) => u.id === id);
   if ((m = is('GET', '/updates/:id/revisions'))) {
     if (!findUpdate(m.id)) return fail(404, 'NOT_FOUND', 'Update not found.');
     return { items: [...(x.revisions[m.id] || [])].reverse() };
   }
-  if ((m = is('GET', '/updates/:id'))) return findUpdate(m.id) ?? fail(404, 'NOT_FOUND', 'Update not found.');
+  if ((m = is('GET', '/updates/:id'))) {
+    const u = findUpdate(m.id);
+    return u ? viewUpdate(u) : fail(404, 'NOT_FOUND', 'Update not found.');
+  }
   if ((m = is('PATCH', '/updates/:id'))) {
     const u = findUpdate(m.id);
     if (!u) return fail(404, 'NOT_FOUND', 'Update not found.');
+    if (u.sourceType === 'news') return fail(422, 'NEWS_FIELD_READ_ONLY', 'Imported news cannot be edited.');
     if (!Number.isInteger(body?.version)) return invalid([{ path: 'version', message: 'Required.' }]);
     if (body.version !== u.version) return fail(409, 'VERSION_CONFLICT', 'Someone else saved a newer version.');
     const fields = checkUpdate(body, true);
     if (fields.length) return invalid(fields);
-    (x.revisions[u.id] = x.revisions[u.id] || []).push({ version: u.version, snapshot: { title: u.title, excerpt: u.excerpt, bodyMd: u.bodyMd, category: u.category, court: u.court, source: u.source, sourceUrl: u.sourceUrl }, adminId: ME.id, createdAt: now() });
-    ['title', 'category', 'source', 'excerpt', 'bodyMd', 'court', 'sourceUrl'].forEach((k) => body[k] !== undefined && (u[k] = body[k]));
-    withFile(u, body);
+    const problem = fileProblem(body);
+    if (problem) return problem;
+    (x.revisions[u.id] = x.revisions[u.id] || []).push({ version: u.version, snapshot: { title: u.title, excerpt: u.excerpt, bodyMd: u.bodyMd, category: u.category, court: u.court, source: u.source, sourceUrl: u.sourceUrl, metaTitle: u.metaTitle ?? null, metaDescription: u.metaDescription ?? null, canonicalUrl: u.canonicalUrl ?? null, metaLinks: u.metaLinks ?? [] }, adminId: ME.id, createdAt: now() });
+    ['title', 'category', 'source', 'excerpt', 'bodyMd', 'court', 'sourceUrl', 'canonicalUrl', 'metaLinks'].forEach((k) => body[k] !== undefined && (u[k] = body[k]));
+    // "" clears these two, like null.
+    ['metaTitle', 'metaDescription'].forEach((k) => body[k] !== undefined && (u[k] = body[k] || null));
+    withFiles(u, body);
     Object.assign(u, { version: u.version + 1, updatedAt: now(), readMins: Math.max(1, Math.round(String(u.bodyMd).split(/\s+/).length / 200)) });
     log('update.edit', 'update', u.id);
-    return u;
+    return viewUpdate(u);
   }
   if ((m = is('DELETE', '/updates/:id'))) {
     const u = findUpdate(m.id);
     if (!u) return fail(404, 'NOT_FOUND', 'Update not found.');
-    if (u.status === 'published') return fail(409, 'UPDATE_PUBLISHED', 'Archive it first.');
+    if (u.status === 'published') return fail(409, 'UPDATE_STATE_CONFLICT', 'Archive it first.');
     x.updates.splice(x.updates.indexOf(u), 1);
     log('update.delete', 'update', u.id);
     return null;
@@ -585,26 +649,31 @@ export function handleExtra(ctx) {
     const action = ctx.path.split('/').pop();
     if (action === 'publish') {
       if (body?.originalContent !== true) return invalid([{ path: 'originalContent', message: 'Confirm this is original content.' }]);
-      if (u.status === 'published') return fail(409, 'ALREADY_PUBLISHED', 'Already published.');
+      if (u.status === 'published') return fail(409, 'UPDATE_STATE_CONFLICT', 'Already published.');
       Object.assign(u, { status: 'published', publishedAt: now(), notifiedAt: body.notify === false ? u.notifiedAt : now() });
+      if (u.sourceType === 'news') Object.assign(u, { reviewedAt: now(), rejectReason: null });
     } else if (action === 'archive') Object.assign(u, { status: 'archived' });
-    else Object.assign(u, { status: 'draft' });
+    // Unpublish: a blog goes back to draft, imported news back to waiting for review.
+    else Object.assign(u, { status: u.sourceType === 'news' ? 'pending' : 'draft' });
     u.updatedAt = now();
     log(`update.${action}`, 'update', u.id);
-    return u;
+    return viewUpdate(u);
   }
 
-  /* File uploads (legal update PDFs) */
+  /* File uploads: legal update PDFs and blog cover images */
   if (is('POST', '/files/uploads')) {
     const fields = [];
-    if (body?.purpose !== 'legal_update') fields.push({ path: 'purpose', message: 'Must be legal_update.' });
-    if (body?.mime !== 'application/pdf') fields.push({ path: 'mime', message: 'PDF only.' });
-    if (!Number.isInteger(body?.sizeBytes) || body.sizeBytes < 1 || body.sizeBytes > 20971520) fields.push({ path: 'sizeBytes', message: 'Up to 20 MB.' });
+    const cover = body?.purpose === 'blog_cover';
+    if (!['legal_update', 'blog_cover'].includes(body?.purpose)) fields.push({ path: 'purpose', message: 'legal_update or blog_cover.' });
+    else if (cover && !['image/jpeg', 'image/png', 'image/webp'].includes(body?.mime)) fields.push({ path: 'mime', message: 'JPG, PNG or WebP only.' });
+    else if (!cover && body?.mime !== 'application/pdf') fields.push({ path: 'mime', message: 'PDF only.' });
+    const max = cover ? 5242880 : 20971520;
+    if (!Number.isInteger(body?.sizeBytes) || body.sizeBytes < 1 || body.sizeBytes > max) fields.push({ path: 'sizeBytes', message: cover ? 'Up to 5 MB.' : 'Up to 20 MB.' });
     if (!/^[0-9a-f]{64}$/.test(body?.sha256 || '')) fields.push({ path: 'sha256', message: 'A hex SHA-256.' });
     if (fields.length) return invalid(fields);
     const fileId = uuid();
-    x.uploads[fileId] = { sizeBytes: body.sizeBytes, sha256: body.sha256, complete: false };
-    return { fileId, uploadUrl: `demo://uploads/${fileId}`, method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, expiresAt: ahead(9e5) };
+    x.uploads[fileId] = { sizeBytes: body.sizeBytes, sha256: body.sha256, purpose: body.purpose, mime: body.mime, complete: false };
+    return { fileId, uploadUrl: `demo://uploads/${fileId}`, method: 'PUT', headers: { 'Content-Type': body.mime }, expiresAt: ahead(9e5) };
   }
   if ((m = is('POST', '/files/:id/complete'))) {
     const f = x.uploads[m.id];

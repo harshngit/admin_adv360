@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertCircle, Archive, ArrowLeft, Clock, ExternalLink, FileText, History, Loader2, Lock, Paperclip, RotateCcw, Save, Send, Trash2, Undo2, Upload, X,
+  AlertCircle, Archive, ArrowLeft, Clock, ExternalLink, FileText, History, ImagePlus, Loader2, Lock, Paperclip, RefreshCw, RotateCcw, Save, Send,
+  Trash2, Undo2, Upload, X,
 } from 'lucide-react';
 import Panel, { DetailList, ErrorState } from '../components/ui/Panel';
 import NewsImage from '../components/NewsImage';
+import BlogSeoFields, { blogUrlFor, cleanLinks, validateSeo } from '../components/BlogSeoFields';
+import MarkdownEditor, { MarkdownPreview } from '../components/MarkdownEditor';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
@@ -17,18 +20,29 @@ import {
 import { addToast } from '../store/slices/uiSlice';
 import { fieldErrors } from '../store/apiThunk';
 import { humanize } from '../services/normalize';
-import { uploadPdf } from '../services/upload';
-import { UPDATE_CATEGORIES, UPDATE_TONE, isNews, originalLinkOf, publisherOf } from './LegalUpdates';
+import { COVER_MIMES, uploadCover, uploadPdf } from '../services/upload';
+import { UPDATE_CATEGORIES, UPDATE_TONE, coverOf, isNews, originalLinkOf, publisherOf, statusLabel } from './LegalUpdates';
 import { cn, formatDate, formatDateTime } from '../utils/helpers';
 
-/** How the update looks in the app's feed: photo, category, title, summary, publisher. */
-function FeedPreview({ u, form, readOnly }) {
+const LIMITS = { title: 200, excerpt: 300, bodyMd: 20000 };
+
+/** Plain messages for the update API's error codes. */
+const UPDATE_ERRORS = {
+  VERSION_CONFLICT: 'Someone else saved this blog while you were editing. Copy your changes, reload the page, and apply them again.',
+  UPDATE_STATE_CONFLICT: 'This can’t be done while it’s published. Archive it first.',
+  NEWS_FIELD_READ_ONLY: 'Imported news can’t be edited.',
+  FILE_NOT_READY: 'A file didn’t finish uploading. Remove it and upload it again.',
+};
+const errorOf = (err) => (UPDATE_ERRORS[err?.code] ? { ...err, message: UPDATE_ERRORS[err.code] } : err);
+
+/** How the update looks in the app's News section: photo, category, title, summary, credit. */
+function FeedPreview({ u, form, readOnly, cover, credit }) {
   const link = originalLinkOf(u);
   const when = u.publishedAt || u.updatedAt;
   return (
     <Panel className="overflow-hidden">
       <div className="grid md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <NewsImage src={u.imageUrl} alt={form.title} label={publisherOf(u)} className="aspect-video h-full w-full md:aspect-auto md:min-h-56" />
+        <NewsImage src={cover} alt={form.title} label={isNews(u) ? publisherOf(u) : 'Blog'} className="aspect-video h-full w-full md:aspect-auto md:min-h-56" />
         <div className="flex flex-col p-5">
           <p className="text-[11px] font-semibold tracking-wider text-navy uppercase">
             {[humanize(form.category), form.court].filter(Boolean).join(' · ')}
@@ -36,7 +50,7 @@ function FeedPreview({ u, form, readOnly }) {
           <h2 className="mt-1.5 font-display text-xl leading-snug font-semibold text-ink">{form.title || 'Untitled update'}</h2>
           {form.excerpt && <p className="mt-2 text-sm leading-6 text-ink-2">{form.excerpt}</p>}
           <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-4 text-xs text-ink-3">
-            <span className="font-medium text-ink-2">{publisherOf(u)}</span>
+            <span className="font-medium text-ink-2">{credit}</span>
             {when && <span>· {formatDate(when)}</span>}
             {u.readMins ? <span className="flex items-center gap-1">· <Clock className="h-3 w-3" /> {u.readMins} min read</span> : null}
             {link && (
@@ -49,41 +63,24 @@ function FeedPreview({ u, form, readOnly }) {
         </div>
       </div>
       <p className="border-t border-line bg-surface-sunk/50 px-5 py-2 text-xs text-ink-3">
-        How it looks in the app’s Updates feed.{readOnly ? '' : ' Changes to the title, summary and category show here as you type.'}
+        How it looks in the app’s News section.{readOnly ? '' : ' Changes to the title, summary, category and cover show here as you go.'}
       </p>
     </Panel>
   );
 }
 
-const EMPTY = { title: '', category: 'judgment', source: 'Advo360 Editorial', court: '', excerpt: '', bodyMd: '', sourceUrl: '' };
-const TEXT_FIELDS = ['title', 'category', 'source', 'court', 'excerpt', 'bodyMd', 'sourceUrl'];
-const toForm = (u) => Object.fromEntries(TEXT_FIELDS.map((k) => [k, u?.[k] ?? EMPTY[k]]));
-
-/** Tiny, safe markdown preview (headings, bold, italics, lists, links). No HTML is ever injected. */
-function MarkdownPreview({ text }) {
-  const inline = (s, key) =>
-    s.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\(https:\/\/[^)\s]+\))/g).map((part, i) => {
-      const k = `${key}-${i}`;
-      if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={k}>{part.slice(2, -2)}</strong>;
-      if (/^\*[^*]+\*$/.test(part)) return <em key={k}>{part.slice(1, -1)}</em>;
-      const m = part.match(/^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/);
-      if (m) return <a key={k} href={m[2]} target="_blank" rel="noreferrer noopener" className="text-navy underline">{m[1]}</a>;
-      return part;
-    });
-  const blocks = text.split(/\n{2,}/).filter((b) => b.trim());
-  if (!blocks.length) return <p className="text-sm text-ink-4">Nothing to preview yet.</p>;
-  return (
-    <div className="space-y-3 text-sm leading-relaxed text-ink-2">
-      {blocks.map((b, i) => {
-        const lines = b.split('\n');
-        if (/^#{1,3}\s/.test(b)) return <h3 key={i} className="font-display text-lg font-semibold text-ink">{inline(b.replace(/^#{1,3}\s/, ''), i)}</h3>;
-        if (lines.every((l) => /^\s*[-*]\s/.test(l)))
-          return <ul key={i} className="list-disc space-y-1 pl-5">{lines.map((l, j) => <li key={j}>{inline(l.replace(/^\s*[-*]\s/, ''), `${i}-${j}`)}</li>)}</ul>;
-        return <p key={i}>{lines.map((l, j) => <span key={j}>{inline(l, `${i}-${j}`)}{j < lines.length - 1 && <br />}</span>)}</p>;
-      })}
-    </div>
-  );
-}
+const EMPTY = {
+  title: '', category: 'judgment', source: 'Advo360 Editorial', court: '', excerpt: '', bodyMd: '', sourceUrl: '',
+  metaTitle: '', metaDescription: '', canonicalUrl: '',
+};
+const TEXT_FIELDS = ['title', 'category', 'source', 'court', 'excerpt', 'bodyMd', 'sourceUrl', 'metaTitle', 'metaDescription', 'canonicalUrl'];
+// Saved as null when empty (the rest are required or have a default).
+const NULLABLE = new Set(['court', 'sourceUrl', 'metaTitle', 'metaDescription', 'canonicalUrl']);
+const toForm = (u) => ({
+  ...Object.fromEntries(TEXT_FIELDS.map((k) => [k, u?.[k] ?? EMPTY[k]])),
+  metaLinks: (u?.metaLinks ?? []).map((l) => ({ label: l.label ?? '', url: l.url ?? '' })),
+});
+const sameLinks = (a, b) => JSON.stringify(cleanLinks(a)) === JSON.stringify(cleanLinks(b));
 
 export default function LegalUpdateEditor() {
   const { id } = useParams();
@@ -93,13 +90,19 @@ export default function LegalUpdateEditor() {
   const current = useSelector((s) => s.legalUpdates.current);
   const update = !isNew && current.data?.id === id ? current.data : null;
 
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(() => toForm(null));
   const [file, setFile] = useState(undefined); // undefined = unchanged, null = removed, { id, ... } = new
+  const [cover, setCover] = useState(undefined); // same, plus previewUrl (a local link to the picked image)
   const [errs, setErrs] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [uploadStep, setUploadStep] = useState(null);
-  const [tab, setTab] = useState('write');
+  const [coverStep, setCoverStep] = useState(null);
+  const coverRef = useRef(null);
+  const me = useSelector((s) => s.auth.user);
+
+  // Free the local preview link when the cover changes or the page closes.
+  useEffect(() => () => cover?.previewUrl && URL.revokeObjectURL(cover.previewUrl), [cover]);
   const [dialog, setDialog] = useState(null); // 'publish' | 'delete' | 'revisions'
   const [notify, setNotify] = useState(true);
   const [original, setOriginal] = useState(false);
@@ -112,50 +115,90 @@ export default function LegalUpdateEditor() {
 
   // Fill the form when the update loads (and after each save, which returns a new version).
   const loadedVersion = update?.version;
+  // The canonical address follows the title until the admin types their own.
+  const [canonicalAuto, setCanonicalAuto] = useState(true);
   useEffect(() => {
     if (update) {
-      setForm(toForm(update));
+      // Automatic when it's empty or still matches the title; an empty one is filled in from the title.
+      const auto = !update.canonicalUrl || update.canonicalUrl === blogUrlFor(update.title);
+      setCanonicalAuto(auto);
+      setForm({ ...toForm(update), ...(auto && !isNews(update) ? { canonicalUrl: blogUrlFor(update.title) } : {}) });
       setFile(undefined);
+      setCover(undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [update?.id, loadedVersion]);
 
   const set = (k) => (v) => {
-    setForm((p) => ({ ...p, [k]: v }));
-    if (errs[k]) setErrs((p) => ({ ...p, [k]: undefined }));
+    setForm((p) => ({
+      ...p,
+      [k]: v,
+      ...(k === 'title' && canonicalAuto ? { canonicalUrl: blogUrlFor(v) } : {}),
+    }));
+    if (k === 'canonicalUrl') setCanonicalAuto(false); // typed by hand: stop following the title
+    // Editing the links clears every metaLinks.N.* error (rows shift when one is removed).
+    if (k === 'metaLinks') setErrs((p) => Object.fromEntries(Object.entries(p).filter(([e]) => !e.startsWith('metaLinks'))));
+    else if (errs[k] || (k === 'title' && errs.canonicalUrl)) setErrs((p) => ({ ...p, [k]: undefined, ...(k === 'title' ? { canonicalUrl: undefined } : {}) }));
+  };
+  const autoCanonical = () => {
+    setCanonicalAuto(true);
+    setForm((p) => ({ ...p, canonicalUrl: blogUrlFor(p.title) }));
+    setErrs((p) => ({ ...p, canonicalUrl: undefined }));
   };
 
+  // An address filled in automatically for a blog that had none doesn't count as an unsaved change
+  // on its own; it's saved along with the next real edit.
+  const autoFilled = (k) => k === 'canonicalUrl' && canonicalAuto && !update?.canonicalUrl;
   const dirty = isNew
-    ? TEXT_FIELDS.some((k) => form[k] !== EMPTY[k]) || file !== undefined
-    : Boolean(update) && (TEXT_FIELDS.some((k) => (form[k] ?? '') !== (update[k] ?? '')) || file !== undefined);
+    ? TEXT_FIELDS.some((k) => k !== 'canonicalUrl' && form[k] !== EMPTY[k]) || cleanLinks(form.metaLinks).length > 0 || file !== undefined || cover !== undefined
+    : Boolean(update) &&
+      (TEXT_FIELDS.some((k) => !autoFilled(k) && (form[k] ?? '') !== (update[k] ?? '')) ||
+        !sameLinks(form.metaLinks, update.metaLinks) || file !== undefined || cover !== undefined);
 
   // Imported news is read-only: shown as the publisher wrote it. Admins only decide whether it appears.
   const news = isNews(update);
-  const validate = () => {
-    const local = {};
+  const validate = (links) => {
+    const local = validateSeo(form, links);
     if (!form.title.trim()) local.title = 'Required.';
-    if (!form.excerpt.trim()) local.excerpt = 'Required: a one or two line summary for the feed.';
+    else if (form.title.trim().length > LIMITS.title) local.title = `Keep the title to ${LIMITS.title} characters or fewer.`;
+    if (!form.excerpt.trim()) local.excerpt = 'Required: a one or two line summary for the card.';
+    else if (form.excerpt.trim().length > LIMITS.excerpt) local.excerpt = `Keep the summary to ${LIMITS.excerpt} characters or fewer.`;
     if (!form.bodyMd.trim()) local.bodyMd = 'Required.';
-    if (/<[a-z!/][^>]*>/i.test(form.bodyMd)) local.bodyMd = 'Markdown only: remove the HTML tags.';
+    else if (/<[a-z!/][^>]*>/i.test(form.bodyMd)) local.bodyMd = 'Markdown only: remove the HTML tags.';
+    else if (form.bodyMd.length > LIMITS.bodyMd) local.bodyMd = 'The body is longer than 20,000 characters.';
+    else if (/\]\((?!https:\/\/)[^)]*\)/.test(form.bodyMd)) local.bodyMd = 'Every link in the body must start with https://';
     if (form.sourceUrl && !form.sourceUrl.startsWith('https://')) local.sourceUrl = 'Links must start with https://';
     setErrs(local);
     return !Object.keys(local).length;
   };
 
   const save = async () => {
-    if (news || !validate()) return null;
+    if (news) return null;
+    // Drop empty link rows first, so row numbers match the API's metaLinks.N error paths.
+    const links = cleanLinks(form.metaLinks);
+    if (links.length !== form.metaLinks.length) setForm((p) => ({ ...p, metaLinks: links }));
+    if (!validate(links)) return null;
     const nullable = (v) => (v.trim() ? v.trim() : null);
-    const body = {
+    const all = {
       title: form.title.trim(), category: form.category, source: form.source.trim() || 'Advo360 Editorial', excerpt: form.excerpt.trim(),
       bodyMd: form.bodyMd, court: nullable(form.court), sourceUrl: nullable(form.sourceUrl),
+      metaTitle: nullable(form.metaTitle), metaDescription: nullable(form.metaDescription), canonicalUrl: nullable(form.canonicalUrl),
     };
+    // A new blog sends everything that's filled in; an edit sends only what changed (plus the version it started from).
+    const body = isNew
+      ? Object.fromEntries(Object.entries(all).filter(([k, v]) => !(NULLABLE.has(k) && v === null)))
+      : Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== (update[k] ?? (NULLABLE.has(k) ? null : ''))));
+    // metaLinks is replaced as a whole, so send the full list whenever it changed.
+    if (isNew ? links.length > 0 : !sameLinks(links, update.metaLinks)) body.metaLinks = links;
     if (file !== undefined) body.fileId = file ? file.id : null;
+    if (cover !== undefined) body.coverFileId = cover ? cover.id : null;
+    if (!isNew && !Object.keys(body).length) return null;
     setBusy('save');
     setError(null);
     try {
       if (isNew) {
         const created = await dispatch(createUpdate(body)).unwrap();
-        dispatch(addToast({ message: 'Draft saved' }));
+        dispatch(addToast({ message: 'Blog saved as a draft' }));
         navigate(`/legal-updates/${encodeURIComponent(created.id)}`, { replace: true });
         return created;
       }
@@ -163,12 +206,14 @@ export default function LegalUpdateEditor() {
       dispatch(addToast({ message: `Saved (version ${saved.version})` }));
       return saved;
     } catch (err) {
-      setErrs(fieldErrors(err));
-      setError(
-        err.code === 'VERSION_CONFLICT'
-          ? { message: 'Someone else saved this update while you were editing. Copy your changes, reload the page, and apply them again.' }
-          : err,
-      );
+      const fe = fieldErrors(err);
+      if (err.code === 'FILE_NOT_READY') {
+        if (body.coverFileId) fe.cover = UPDATE_ERRORS.FILE_NOT_READY;
+        if (body.fileId) fe.file = UPDATE_ERRORS.FILE_NOT_READY;
+      }
+      if (fe.coverFileId) fe.cover = fe.coverFileId;
+      setErrs(fe);
+      setError(errorOf(err));
       return null;
     } finally {
       setBusy(null);
@@ -183,10 +228,24 @@ export default function LegalUpdateEditor() {
       dispatch(addToast({ message }));
       return true;
     } catch (err) {
-      setError(err);
+      setError(errorOf(err));
       return false;
     } finally {
       setBusy(null);
+    }
+  };
+
+  const pickCover = async (f) => {
+    if (!f) return;
+    setError(null);
+    setErrs((p) => ({ ...p, cover: undefined }));
+    try {
+      const done = await uploadCover(f, setCoverStep);
+      setCover({ ...done, name: f.name, previewUrl: URL.createObjectURL(f) });
+    } catch (err) {
+      setErrs((p) => ({ ...p, cover: err.message }));
+    } finally {
+      setCoverStep(null);
     }
   };
 
@@ -219,7 +278,16 @@ export default function LegalUpdateEditor() {
       <div>
         <BackLink />
         {current.status === 'failed' && current.id === id ? (
-          <ErrorState error={current.error} onRetry={() => dispatch(fetchUpdate(id))} />
+          <ErrorState
+            error={
+              current.error?.status === 404
+                ? { message: 'Not found. It may have been deleted, or it’s a blog someone else wrote.' }
+                : current.error?.status === 403
+                  ? { message: 'Imported news is only for moderators and Super Admins.' }
+                  : current.error
+            }
+            onRetry={[403, 404].includes(current.error?.status) ? undefined : () => dispatch(fetchUpdate(id))}
+          />
         ) : (
           <p className="flex items-center gap-2 py-16 text-sm text-ink-3"><Loader2 className="h-4 w-4 animate-spin" /> Loading update…</p>
         )}
@@ -229,6 +297,10 @@ export default function LegalUpdateEditor() {
 
   const st = update?.status || 'draft';
   const currentFile = file === undefined ? update?.file : file;
+  // Cover shown now: the newly picked image, nothing if removed, else the saved one (a short-lived link).
+  const coverUrl = cover === undefined ? coverOf(update) : cover?.previewUrl ?? null;
+  const author = update?.author?.name || (isNew ? me?.name : null);
+  const credit = news ? publisherOf(update) : `By ${author || 'an admin'}`;
   const f = (key, label, extra = {}) => <FormField field={{ key, label, ...extra }} value={form[key]} error={errs[key]} onChange={set(key)} />;
 
   return (
@@ -239,15 +311,15 @@ export default function LegalUpdateEditor() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
           <div className="min-w-0 lg:flex-1">
             <h1 className="font-display text-[28px] leading-tight font-semibold tracking-tight wrap-break-word text-ink">
-              {isNew ? 'New legal update' : form.title || 'Untitled update'}
+              {isNew ? 'Write a blog' : form.title || 'Untitled blog'}
             </h1>
             {update && (
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-3">
-                <Badge tone={UPDATE_TONE[st] || 'slate'}>{humanize(st)}</Badge>
+                <Badge tone={UPDATE_TONE[st] || 'slate'}>{statusLabel(st)}</Badge>
                 {news ? (
                   <span className="inline-flex items-center gap-1"><Lock className="h-3.5 w-3.5" /> Imported news · read only</span>
                 ) : (
-                  <span>Version {update.version} · last edited {formatDateTime(update.updatedAt)}</span>
+                  <span>{credit} · version {update.version} · last edited {formatDateTime(update.updatedAt)}</span>
                 )}
                 {update.notifiedAt && <span>· users notified {formatDateTime(update.notifiedAt)}</span>}
               </p>
@@ -258,11 +330,22 @@ export default function LegalUpdateEditor() {
             {update && st !== 'published' && <Button variant="ghost" icon={Trash2} className="text-oxblood hover:bg-oxblood-soft hover:text-oxblood" onClick={() => setDialog('delete')}>Delete</Button>}
             {st === 'published' && (
               <>
-                <Button variant="secondary" icon={Undo2} disabled={Boolean(busy)} onClick={() => run('unpublish', unpublishUpdate(id), 'Moved back to draft')}>Unpublish</Button>
+                <Button
+                  variant="secondary"
+                  icon={Undo2}
+                  disabled={Boolean(busy)}
+                  onClick={() => run('unpublish', unpublishUpdate(id), news ? 'Taken down: back to waiting for review' : 'Moved back to draft')}
+                >
+                  Unpublish
+                </Button>
                 <Button variant="secondary" icon={Archive} disabled={Boolean(busy)} onClick={() => run('archive', archiveUpdate(id), 'Archived: hidden in the app')}>Archive</Button>
               </>
             )}
-            {st === 'archived' && <Button variant="secondary" icon={RotateCcw} disabled={Boolean(busy)} onClick={() => run('unpublish', unpublishUpdate(id), 'Moved back to draft')}>Back to draft</Button>}
+            {st === 'archived' && (
+              <Button variant="secondary" icon={RotateCcw} disabled={Boolean(busy)} onClick={() => run('unpublish', unpublishUpdate(id), news ? 'Back to waiting for review' : 'Moved back to draft')}>
+                {news ? 'Back to review' : 'Back to draft'}
+              </Button>
+            )}
             {!news && (
               <Button variant="secondary" icon={busy === 'save' ? undefined : Save} onClick={save} disabled={Boolean(busy) || Boolean(uploadStep) || (!isNew && !dirty)}>
                 {busy === 'save' && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -271,7 +354,7 @@ export default function LegalUpdateEditor() {
             )}
             {update && st !== 'published' && (
               <Button icon={Send} disabled={Boolean(busy) || dirty} title={dirty ? 'Save your changes first' : undefined} onClick={() => { setOriginal(false); setNotify(true); setDialog('publish'); }}>
-                Publish
+                {news ? 'Approve & publish' : 'Publish'}
               </Button>
             )}
           </div>
@@ -289,7 +372,7 @@ export default function LegalUpdateEditor() {
         </p>
       )}
 
-      {update && <FeedPreview u={update} form={form} readOnly={news} />}
+      <FeedPreview u={update || { sourceType: 'editorial' }} form={form} readOnly={news} cover={coverUrl} credit={credit} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         {news ? (
@@ -321,7 +404,8 @@ export default function LegalUpdateEditor() {
             </div>
           </Panel>
         ) : (
-        <Panel className="lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2">
+        <Panel>
           <div className="space-y-5 p-5">
             {f('title', 'Title', { required: true, placeholder: 'Supreme Court clarifies…' })}
             <div className="grid gap-4 sm:grid-cols-2">
@@ -334,35 +418,36 @@ export default function LegalUpdateEditor() {
               {f('court', 'Court', { placeholder: 'Supreme Court of India' })}
             </div>
             {f('excerpt', 'Summary', { type: 'textarea', rows: 2, required: true, hint: 'One or two lines shown in the feed.' })}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-sm font-medium text-ink-2">Body<span className="ml-0.5 text-oxblood">*</span></span>
-                <div className="inline-flex rounded-lg bg-surface-sunk p-0.5 text-xs">
-                  {['write', 'preview'].map((t) => (
-                    <button key={t} type="button" onClick={() => setTab(t)} className={cn('rounded-md px-2.5 py-1 font-medium capitalize', tab === t ? 'bg-surface text-navy shadow-card' : 'text-ink-3')}>
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {tab === 'write' ? (
-                <FormField field={{ key: 'bodyMd', label: '', type: 'textarea', rows: 14, hint: 'Markdown: ## headings, **bold**, *italics*, - lists, [links](https://…). No HTML.' }} value={form.bodyMd} error={errs.bodyMd} onChange={set('bodyMd')} />
-              ) : (
-                <div className="min-h-[18rem] rounded-lg border border-line-strong p-4"><MarkdownPreview text={form.bodyMd} /></div>
-              )}
-            </div>
+            <MarkdownEditor
+              label="Body"
+              required
+              value={form.bodyMd}
+              onChange={set('bodyMd')}
+              error={errs.bodyMd}
+              placeholder="Write the blog here. Select text and use the buttons above for headings, bold and bullet points."
+            />
           </div>
         </Panel>
+        <BlogSeoFields
+          form={form}
+          set={set}
+          errs={errs}
+          fallback={{ title: form.title.trim(), excerpt: form.excerpt.trim() }}
+          canonicalAuto={canonicalAuto}
+          onAutoCanonical={autoCanonical}
+        />
+        </div>
         )}
 
         <div className="space-y-6">
           {update && (
-            <Panel title="Where it came from" subtitle={news ? 'Imported automatically from a news feed' : 'Written by our team'}>
+            <Panel title={news ? 'Where it came from' : 'About this blog'} subtitle={news ? 'Imported automatically from a news feed' : 'Shown in the Blogs tab of the app’s News section'}>
               <div className="px-5 pb-5">
                 <DetailList
                   items={[
-                    ['Type', news ? 'News article' : 'Our write-up'],
-                    ['Publisher', publisherOf(update)],
+                    ['Type', news ? 'News article' : 'Blog'],
+                    news ? ['Publisher', publisherOf(update)] : ['Written by', author || '—'],
+                    !news && ['Version', update.version],
                     update.originalUrl && [
                       'Original article',
                       <a key="o" href={update.originalUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 break-all text-navy hover:underline">
@@ -381,7 +466,7 @@ export default function LegalUpdateEditor() {
                     update.rejectReason && ['Reject reason', update.rejectReason, { full: true }],
                   ]}
                 />
-                {update.imageUrl && (
+                {news && update.imageUrl && (
                   <p className="mt-4 text-xs text-ink-3">
                     The photo comes from the publisher’s website.{' '}
                     <a href={update.imageUrl} target="_blank" rel="noreferrer noopener" className="text-navy hover:underline">Open photo</a>
@@ -393,6 +478,46 @@ export default function LegalUpdateEditor() {
           {/* Credit, link and PDF can't be changed on imported news. */}
           {!news && (
           <>
+          <Panel title="Cover image" subtitle="Optional: shown at the top of the blog card. JPG, PNG or WebP, up to 5 MB.">
+            <div className="px-5 pb-5">
+              {coverUrl ? (
+                <div className="overflow-hidden rounded-xl border border-line">
+                  <NewsImage src={coverUrl} alt="Cover" label="Blog" className="aspect-video w-full" />
+                  <div className="flex items-center gap-2 border-t border-line px-3 py-2">
+                    <p className="min-w-0 flex-1 truncate text-xs text-ink-3">{cover ? `${cover.name} · save to keep it` : 'Current cover'}</p>
+                    <Button variant="ghost" icon={RefreshCw} className="px-2.5 py-1 text-xs" disabled={Boolean(coverStep)} onClick={() => coverRef.current?.click()}>
+                      Change
+                    </Button>
+                    <Button variant="ghost" icon={X} className="px-2.5 py-1 text-xs text-oxblood hover:bg-oxblood-soft hover:text-oxblood" onClick={() => setCover(null)}>
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => coverRef.current?.click()}
+                  disabled={Boolean(coverStep)}
+                  className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line-strong text-sm text-ink-2 transition hover:bg-surface-sunk"
+                >
+                  {coverStep ? <><Loader2 className="h-5 w-5 animate-spin" /> {coverStep}</> : <><ImagePlus className="h-6 w-6 text-ink-3" /> Add a cover image</>}
+                </button>
+              )}
+              {coverStep && coverUrl && <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-3"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {coverStep}</p>}
+              {cover === null && update?.coverImage && <p className="mt-2 text-xs text-amber">The cover will be removed when you save.</p>}
+              {errs.cover && <p className="mt-2 text-xs text-oxblood">{errs.cover}</p>}
+              <input
+                ref={coverRef}
+                type="file"
+                accept={COVER_MIMES.join(',')}
+                className="hidden"
+                onChange={(e) => {
+                  pickCover(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+          </Panel>
           <Panel title="Source">
             <div className="space-y-4 px-5 pb-5">
               {f('source', 'Credited to', { hint: 'Default: Advo360 Editorial' })}
@@ -423,6 +548,7 @@ export default function LegalUpdateEditor() {
                 </button>
               )}
               {file === null && update?.file && <p className="mt-2 text-xs text-amber">The PDF will be removed when you save.</p>}
+              {errs.file && <p className="mt-2 text-xs text-oxblood">{errs.file}</p>}
               <input
                 ref={fileRef}
                 type="file"
@@ -445,8 +571,8 @@ export default function LegalUpdateEditor() {
       <Modal
         open={dialog === 'publish'}
         onClose={() => setDialog(null)}
-        title="Publish this update?"
-        subtitle="It appears in the app's Updates feed straight away."
+        title={news ? 'Approve and publish this news?' : 'Publish this blog?'}
+        subtitle={news ? 'It appears in the app’s News section straight away.' : 'It appears in the Blogs tab of the app’s News section straight away.'}
         footer={
           <>
             <Button variant="secondary" onClick={() => setDialog(null)}>Cancel</Button>
@@ -484,9 +610,9 @@ export default function LegalUpdateEditor() {
       <ConfirmDialog
         open={dialog === 'delete'}
         onClose={() => setDialog(null)}
-        title="Delete this update?"
+        title={news ? 'Delete this news item?' : 'Delete this blog?'}
         confirmLabel="Delete update"
-        message="Its bookmarks, revisions and PDF are deleted too. This cannot be undone."
+        message={news ? 'It is removed from the app and from this list. This cannot be undone.' : 'Its cover image, PDF, bookmarks and revisions are deleted too. This cannot be undone.'}
         onConfirm={async () => {
           setDialog(null);
           if (await run('delete', deleteUpdate(id), 'Update deleted')) navigate('/legal-updates', { replace: true });
@@ -512,7 +638,10 @@ export default function LegalUpdateEditor() {
                   type="button"
                   className="mt-2 text-xs font-medium text-navy hover:underline"
                   onClick={() => {
-                    setForm({ ...form, ...toForm(r.snapshot) });
+                    const snap = toForm(r.snapshot);
+                    const auto = !snap.canonicalUrl || snap.canonicalUrl === blogUrlFor(snap.title);
+                    setCanonicalAuto(auto);
+                    setForm({ ...form, ...snap, ...(auto ? { canonicalUrl: blogUrlFor(snap.title) } : {}) });
                     setDialog(null);
                     dispatch(addToast({ message: `Version ${r.version} loaded into the editor. Save to keep it.`, tone: 'info' }));
                   }}
@@ -531,7 +660,7 @@ export default function LegalUpdateEditor() {
 function BackLink() {
   return (
     <Link to="/legal-updates" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink-3 hover:text-ink">
-      <ArrowLeft className="h-4 w-4" /> Legal updates
+      <ArrowLeft className="h-4 w-4" /> News &amp; blogs
     </Link>
   );
 }
