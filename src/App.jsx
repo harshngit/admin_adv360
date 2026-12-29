@@ -10,11 +10,9 @@ import Verifications from './pages/Verifications';
 import VerificationDetail from './pages/VerificationDetail';
 import AdvocateProfile from './pages/AdvocateProfile';
 import Courts from './pages/Courts';
-import CourtHolidays from './pages/CourtHolidays';
 import AdminUsers from './pages/AdminUsers';
 import AuditLog from './pages/AuditLog';
 import Users from './pages/Users';
-import CourtRequests from './pages/CourtRequests';
 import LimitationRules from './pages/LimitationRules';
 import Moderation from './pages/Moderation';
 import CareersJobs from './pages/CareersJobs';
@@ -29,6 +27,11 @@ import Coupons from './pages/Coupons';
 import CouponUses from './pages/CouponUses';
 import Payments from './pages/Payments';
 import PaymentDetail from './pages/PaymentDetail';
+import CourtDataSettings from './pages/CourtDataSettings';
+import CourtEstablishments from './pages/CourtEstablishments';
+import CourtDirectory from './pages/CourtDirectory';
+import CourtLiveStreams from './pages/CourtLiveStreams';
+import CourtComplexDetail from './pages/CourtComplexDetail';
 import { livePages, canAccess } from './config/resources';
 import { selectRoles } from './store/slices/authSlice';
 
@@ -40,8 +43,6 @@ const LIVE_COMPONENTS = {
   reports: Moderation,
   careerJobs: CareersJobs,
   courts: Courts,
-  courtRequests: CourtRequests,
-  courtHolidays: CourtHolidays,
   limitationRules: LimitationRules,
   legalUpdates: LegalUpdates,
   auditLogs: AuditLog,
@@ -49,6 +50,10 @@ const LIVE_COMPONENTS = {
   plans: Plans,
   coupons: Coupons,
   payments: Payments,
+  courtData: CourtDataSettings,
+  courtEstablishments: CourtEstablishments,
+  courtDirectory: CourtDirectory,
+  courtLiveStreams: CourtLiveStreams,
 };
 
 function Guard({ roles, children }) {
@@ -89,6 +94,8 @@ export default function App() {
           <Route path="/coupons/:id/uses" element={<Guard roles={[]}><CouponUses /></Guard>} />
           <Route path="/coupons/given-to/:advocateId" element={<Guard roles={[]}><CouponUses /></Guard>} />
           <Route path="/payments/:id" element={<Guard roles={[]}><PaymentDetail /></Guard>} />
+          {/* Courtrooms & judges of one eCourts court complex */}
+          <Route path="/court-directory/:id" element={<Guard roles={['Moderator']}><CourtComplexDetail /></Guard>} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/settings" element={<Guard roles={[]}><Settings /></Guard>} />
           <Route path="*" element={<NotFound />} />

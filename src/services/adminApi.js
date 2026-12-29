@@ -53,13 +53,6 @@ export const adminApi = {
   updateCourt: (cid, patch) => api.patch(`/courts/${id(cid)}`, patch), // 22
   importCourts: (csv, apply) => api.post('/courts/import', csv, { ...IDEM, query: apply ? { apply: true } : undefined }), // 23
 
-  /* Court holidays */
-  listHolidays: (query) => api.get('/court-holidays', query), // 24
-  createHoliday: (body) => api.post('/court-holidays', body, IDEM), // 25
-  importHolidays: (csv, apply) =>
-    api.post('/court-holidays/import', csv, { ...IDEM, query: apply ? { apply: true } : undefined }), // 26
-  deleteHoliday: (hid) => api.delete(`/court-holidays/${id(hid)}`), // 27
-
   /* Notifications bell (own notifications only) */
   listNotifications: (query) => api.get('/notifications', query),
   unreadNotificationCount: () => api.get('/notifications/unread-count'),
@@ -78,11 +71,6 @@ export const adminApi = {
   sosUnsuspendUser: (uid, reason) => api.post(`/users/${id(uid)}/sos-unsuspend`, { reason }),
   sosLiftLimit: (uid) => api.post(`/users/${id(uid)}/sos-limit-lift`),
 
-  /* Court requests: users asking for a missing court (moderator, super) */
-  listCourtRequests: (query) => api.get('/court-requests', query),
-  approveCourtRequest: (rid, body) => api.post(`/court-requests/${id(rid)}/approve`, body, IDEM),
-  mergeCourtRequest: (rid, courtId) => api.post(`/court-requests/${id(rid)}/merge`, { courtId }, IDEM),
-  rejectCourtRequest: (rid, reason) => api.post(`/court-requests/${id(rid)}/reject`, { reason }, IDEM),
 
   /* Limitation rules (moderator, super; approve = super) */
   listLimitationRules: (query) => api.get('/limitation-rules', query),
@@ -168,6 +156,40 @@ export const adminApi = {
   exportPaymentsCsv: (query) => api.get('/payments/export.csv', query, { raw: true }),
   /** A user's plans, newest first (cursor). Audited (user.subscriptions.view). */
   listUserSubscriptions: (uid, query) => api.get(`/users/${id(uid)}/subscriptions`, query),
+
+  /* Court data (module 17). Money in paise. All changes are audited. */
+  /** Super. { effective, overrides, envDefaults, priceTier, provider, flags: { orderAi, firPdf }, updatedAt } */
+  getCourtDataSettings: () => api.get('/court-data/settings'),
+  /** Super. Send only the keys to change; null = back to the server (.env) default. */
+  updateCourtDataSettings: (patch) => api.put('/court-data/settings', patch),
+  /** Super. { budget (today), today, month, topUsers, links } */
+  getCourtDataUsage: () => api.get('/court-data/usage'),
+  /** Super, moderator. CNR prefix → court. query: source (auto|advocate|admin), cursor, limit */
+  listCourtEstablishments: (query) => api.get('/court-establishments', query),
+  /** code like MHPU01. Admin mappings win over auto / advocate. */
+  mapCourtEstablishment: (code, courtId) => api.put(`/court-establishments/${id(code)}`, { courtId }),
+  /** Super, moderator. query: mapped (true|false), state (provider code), q (≥ 2), cursor, limit */
+  listCourtComplexes: (query) => api.get('/court-directory/complexes', query),
+  /**
+   * One complex's courtrooms with judge names + history (free, from our saved copy).
+   * query: includeInactive=true also lists courtrooms no longer on eCourts. → { complex, source, courtrooms }
+   */
+  listComplexCourtrooms: (cid, query) => api.get(`/court-directory/complexes/${id(cid)}/courtrooms`, query),
+  /** courtId null = unlink. Admin links are never overwritten by the weekly walk. */
+  mapCourtComplex: (cid, courtId) => api.put(`/court-directory/complexes/${id(cid)}/court`, { courtId }),
+  /** Free call. 422 COURT_DATA_NOT_ENABLED, 502 provider error. */
+  refreshCourtComplex: (cid) => api.post(`/court-directory/complexes/${id(cid)}/refresh`),
+  /** Super. Starts a full walk → 202 status. 409 COURT_DIRECTORY_RUNNING, 422 COURT_DATA_NOT_ENABLED. */
+  startCourtDirectorySync: () => api.post('/court-directory/sync'),
+  /** { providerEnabled, run, complexes, courtrooms } */
+  getCourtDirectoryStatus: () => api.get('/court-directory/status'),
+  /** Super, moderator. query: courtId, cursor, limit */
+  listCourtLiveStreams: (query) => api.get('/court-live-streams', query),
+  /** { courtId, title, url, sortOrder?, isActive?, officialYoutube? }. Only https *.gov.in / *.nic.in, or official YouTube. */
+  createCourtLiveStream: (body) => api.post('/court-live-streams', body, IDEM),
+  updateCourtLiveStream: (lid, patch) => api.patch(`/court-live-streams/${id(lid)}`, patch),
+  /** Soft delete → 204 */
+  deleteCourtLiveStream: (lid) => api.delete(`/court-live-streams/${id(lid)}`),
 
   /* Background jobs (super) */
   listBackgroundJobs: () => api.get('/jobs'),

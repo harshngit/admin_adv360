@@ -1,6 +1,6 @@
 // Maps admin API responses onto the shapes the UI uses.
 // Source of truth: https://api.advsos360.com/docs/openapi.json (components.schemas.Admin*, AuditLog,
-// CourtHoliday, ImportResult). If the API changes a field, fix it here only.
+// ImportResult). If the API changes a field, fix it here only.
 import { hoursSince } from '../utils/helpers';
 
 const first = (...vals) => vals.find((v) => v !== undefined && v !== null && v !== '');
@@ -187,8 +187,6 @@ export function notificationLink(n) {
     case 'verification.submitted':
     case 'verification.overdue':
       return d.submissionId ? `/verifications/${encodeURIComponent(d.submissionId)}` : '/verifications';
-    case 'court_request.new':
-      return '/court-requests';
     case 'sos.false_alert':
     case 'sos.unanswered':
       return d.incidentId || d.sosId ? `/sos/${encodeURIComponent(d.incidentId || d.sosId)}` : '/sos';
@@ -207,10 +205,6 @@ export function notificationLink(n) {
 export function normalizeCourt(raw) {
   const c = unwrap(raw, 'court');
   return { ...c, isActive: c.isActive !== false, highCourtName: c.highCourt?.name };
-}
-
-export function normalizeHoliday(raw) {
-  return unwrap(raw, 'holiday');
 }
 
 export function normalizeAudit(raw) {

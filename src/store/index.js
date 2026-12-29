@@ -5,12 +5,10 @@ import settingsReducer from './slices/settingsSlice';
 import verificationsReducer from './slices/verificationsSlice';
 import advocatesReducer from './slices/advocatesSlice';
 import courtsReducer from './slices/courtsSlice';
-import courtHolidaysReducer from './slices/holidaysSlice';
 import adminsReducer from './slices/adminsSlice';
 import auditLogsReducer from './slices/auditSlice';
 import usersReducer from './slices/usersSlice';
 import notificationsReducer from './slices/notificationsSlice';
-import courtRequestsReducer from './slices/courtRequestsSlice';
 import limitationRulesReducer from './slices/limitationRulesSlice';
 import reportsReducer from './slices/reportsSlice';
 import careerJobsReducer from './slices/careerJobsSlice';
@@ -20,6 +18,7 @@ import backgroundJobsReducer from './slices/backgroundJobsSlice';
 import plansReducer from './slices/plansSlice';
 import couponsReducer from './slices/couponsSlice';
 import paymentsReducer from './slices/paymentsSlice';
+import { courtComplexesReducer, courtEstablishmentsReducer, courtLiveStreamsReducer } from './slices/courtDataSlice';
 import { setSessionExpiredHandler } from '../services/api';
 
 export const store = configureStore({
@@ -31,12 +30,10 @@ export const store = configureStore({
     verifications: verificationsReducer,
     advocates: advocatesReducer,
     courts: courtsReducer,
-    courtHolidays: courtHolidaysReducer,
     admins: adminsReducer,
     auditLogs: auditLogsReducer,
     users: usersReducer,
     notifications: notificationsReducer,
-    courtRequests: courtRequestsReducer,
     limitationRules: limitationRulesReducer,
     reports: reportsReducer,
     careerJobs: careerJobsReducer,
@@ -46,6 +43,9 @@ export const store = configureStore({
     plans: plansReducer,
     coupons: couponsReducer,
     payments: paymentsReducer,
+    courtEstablishments: courtEstablishmentsReducer,
+    courtComplexes: courtComplexesReducer,
+    courtLiveStreams: courtLiveStreamsReducer,
   },
 });
 

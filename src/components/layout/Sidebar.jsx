@@ -62,8 +62,7 @@ export default function Sidebar() {
   const openSos = useSelector((s) => s.sos.open.items.length);
   const awaiting = useSelector((s) => s.verifications.items.filter((v) => v.status === 'submitted').length);
   const openReports = useSelector((s) => (s.reports.params.status === 'open' ? s.reports.items.filter((r) => r.status === 'open').length : 0));
-  const pendingRequests = useSelector((s) => (s.courtRequests.params.status === 'pending' ? s.courtRequests.items.length : 0));
-  const badges = { sos: openSos, verifications: awaiting, reports: openReports, courtRequests: pendingRequests };
+  const badges = { sos: openSos, verifications: awaiting, reports: openReports };
 
   return (
     <>
