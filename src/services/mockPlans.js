@@ -1,5 +1,5 @@
 // Demo-backend routes for subscription plans and coupons (admin guide, module 22). Used only when VITE_API_URL is unset.
-import { featuresFor, MAX_LIMIT, MAX_PRICE_PAISE } from '../config/plans';
+import { featuresFor, MAX_LIMIT, MAX_PRICE_PAISE, SUGGESTED_FREE } from '../config/plans';
 
 const PERIODS = ['monthly', 'yearly', 'one_time'];
 const AUDIENCES = ['client', 'advocate'];
@@ -11,11 +11,15 @@ export function createPlansDb({ uuid }) {
     isFree: pricePaise === 0, sortOrder, isActive: true, archivedAt: null, activeSubscribers, createdAt: at, updatedAt: at,
   });
   return [
-    plan('client', 'Free', 'Included with every client account.', 0, { consultationRequestsPerMonth: 3, openRequestsPerMonth: 2, storageMb: 200 }, 0),
+    plan('client', 'Free', 'Included with every client account.', 0, { ...SUGGESTED_FREE.client }, 0),
     plan('client', 'Basic', 'More requests and storage', 19900, { consultationRequestsPerMonth: 20, openRequestsPerMonth: 10, storageMb: 2000 }, 10, 42),
     plan('client', 'Plus', 'For people with an ongoing matter', 49900, { consultationRequestsPerMonth: null, openRequestsPerMonth: 30, storageMb: null }, 20, 9),
-    plan('advocate', 'Free', 'Included with every advocate account.', 0, { activeCasesMax: 10, jobPostsPerMonth: 1, proxyRequestsPerMonth: 2, storageMb: 500, creditsIncluded: 0 }, 0),
-    plan('advocate', 'Practice', 'For a growing practice', 99900, { activeCasesMax: 200, jobPostsPerMonth: 5, proxyRequestsPerMonth: 20, storageMb: 10000, creditsIncluded: 0 }, 10, 17),
+    plan('advocate', 'Free', 'Included with every advocate account.', 0, { ...SUGGESTED_FREE.advocate }, 0),
+    plan('advocate', 'Practice', 'For a growing practice', 99900, {
+      activeCasesMax: 200, jobPostsPerMonth: 5, proxyRequestsPerMonth: 20, videoPostsPerMonth: 10, storageMb: 10000, creditsIncluded: 0,
+      linkedCourtCasesMax: 50, courtRefreshesPerMonth: 60, courtCaseSearchesPerMonth: 30, courtOrderDownloadsPerMonth: 10,
+      actSectionLookupsPerMonth: null, orderAiSummariesPerMonth: 10, firPdfDownloadsPerMonth: 5,
+    }, 10, 17),
   ];
 }
 

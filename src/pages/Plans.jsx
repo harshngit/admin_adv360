@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
-  Archive, Briefcase, Check, ChevronLeft, ChevronRight, Eye, EyeOff, Infinity as InfinityIcon, Loader2, Lock,
+  Archive, Briefcase, Check, ChevronLeft, ChevronRight, Eye, EyeOff, Infinity as InfinityIcon, Info, Loader2, Lock,
   Minus, Pencil, Plus, RotateCw, UserRound, Users,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
@@ -17,7 +17,8 @@ import { archivePlan, createPlan, fetchPlans, reorderPlans, updatePlan } from '.
 import { addToast } from '../store/slices/uiSlice';
 import { fieldErrors } from '../store/apiThunk';
 import {
-  AUDIENCES, MAX_LIMIT, MAX_PRICE_PAISE, PERIODS, describeLimit, featuresFor, formatRupees, periodOf, planErrorMessage,
+  AUDIENCES, FEATURE_GROUPS, MAX_LIMIT, MAX_PRICE_PAISE, PERIODS, SUGGESTED_FREE, describeLimit, featuresFor, formatRupees, isOff, periodOf,
+  planErrorMessage,
 } from '../config/plans';
 import { cn } from '../utils/helpers';
 
@@ -27,7 +28,7 @@ const TABS = AUDIENCES.map((a) => ({ value: a.value, label: `Plans for ${a.label
 /* ------------------------------ Plan card ------------------------------ */
 
 function LimitLine({ feature, value }) {
-  const none = value === 0;
+  const none = isOff(feature, value);
   const Icon = none ? Minus : value === null || value === undefined ? InfinityIcon : Check;
   return (
     <li className={cn('flex items-start gap-2.5 text-sm', none ? 'text-ink-4' : 'text-ink-2')}>
@@ -76,11 +77,20 @@ function PlanCard({ plan, preview, busy, onEdit, onToggle, onArchive, onMove, fi
         </p>
         {plan.description && <p className="mt-2 text-sm leading-6 text-ink-3">{plan.description}</p>}
 
-        <ul className="mt-4 space-y-2 border-t border-line pt-4">
-          {featuresFor(plan.audience).map((f) => (
-            <LimitLine key={f.key} feature={f} value={plan.entitlements?.[f.key]} />
-          ))}
-        </ul>
+        {FEATURE_GROUPS.map((g) => {
+          const list = featuresFor(plan.audience).filter((f) => f.group === g.value);
+          if (!list.length) return null;
+          return (
+            <div key={g.value} className="mt-4 border-t border-line pt-4">
+              {g.value !== 'everyday' && <p className="mb-2 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">Court data</p>}
+              <ul className="space-y-2">
+                {list.map((f) => (
+                  <LimitLine key={f.key} feature={f} value={plan.entitlements?.[f.key]} />
+                ))}
+              </ul>
+            </div>
+          );
+        })}
       </div>
 
       {!preview && (
@@ -123,6 +133,8 @@ const MODES = [
   { value: 'unlimited', label: 'Unlimited' },
   { value: 'none', label: 'Not included' },
 ];
+// For keys where blank means OFF there is no "Unlimited": give a number to switch them on.
+const BLANK_OFF_MODES = MODES.filter((m) => m.value !== 'unlimited');
 
 function LimitRow({ feature, limit, onChange, error }) {
   const locked = feature.locked !== undefined;
@@ -130,16 +142,25 @@ function LimitRow({ feature, limit, onChange, error }) {
     <div className={cn('rounded-xl border p-4', error ? 'border-oxblood/50' : 'border-line')}>
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
+          <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-ink">
             {feature.label}
             {locked && <Lock className="h-3.5 w-3.5 text-ink-3" />}
+            {feature.price && <Badge tone="amber" dot={false}>{feature.price}</Badge>}
           </p>
-          <p className="mt-0.5 text-xs leading-5 text-ink-3">{feature.help}</p>
+          <p className="mt-0.5 text-xs leading-5 text-ink-3">
+            {feature.help}
+            {feature.blankOff && <span className="font-medium text-ink-2"> Off unless you set a number.</span>}
+          </p>
         </div>
         {locked ? (
           <span className="shrink-0 rounded-lg bg-surface-sunk px-3 py-1.5 text-sm font-medium text-ink-2">Fixed at 0</span>
         ) : (
-          <Segmented label={feature.label} options={MODES} value={limit.mode} onChange={(mode) => onChange({ ...limit, mode })} />
+          <Segmented
+            label={feature.label}
+            options={feature.blankOff ? BLANK_OFF_MODES : MODES}
+            value={limit.mode}
+            onChange={(mode) => onChange({ ...limit, mode })}
+          />
         )}
       </div>
       {!locked && limit.mode === 'limit' && (
@@ -163,14 +184,14 @@ function LimitRow({ feature, limit, onChange, error }) {
   );
 }
 
-function limitsOf(plan, audience) {
+export function limitsOf(plan, audience) {
   return Object.fromEntries(
     featuresFor(audience).map((f) => {
       if (f.locked !== undefined) return [f.key, { mode: 'none', value: '' }];
-      if (!plan) return [f.key, { mode: 'limit', value: '' }];
+      if (!plan) return [f.key, { mode: f.blankOff ? 'none' : 'limit', value: '' }];
       const v = plan.entitlements?.[f.key];
+      if (isOff(f, v)) return [f.key, { mode: 'none', value: '' }];
       if (v === null || v === undefined) return [f.key, { mode: 'unlimited', value: '' }];
-      if (v === 0) return [f.key, { mode: 'none', value: '' }];
       return [f.key, { mode: 'limit', value: String(v) }];
     }),
   );
@@ -186,17 +207,29 @@ const toForm = (plan, audience) => ({
   limits: limitsOf(plan, plan?.audience ?? audience),
 });
 
-const entitlementsOf = (form) =>
-  Object.fromEntries(
+/**
+ * The full entitlements object to save. The API replaces the whole set on every save, so keys this form
+ * doesn't show (set elsewhere, or added on the server later) are carried over unchanged.
+ */
+export const entitlementsOf = (form, plan) => {
+  const shown = new Set(featuresFor(form.audience).map((f) => f.key));
+  const keep = plan?.audience === form.audience
+    ? Object.fromEntries(Object.entries(plan.entitlements || {}).filter(([k]) => !shown.has(k)))
+    : {};
+  const fromForm = Object.fromEntries(
     featuresFor(form.audience).map((f) => {
       const l = form.limits[f.key];
       if (f.locked !== undefined) return [f.key, f.locked];
-      // NaN = a limit not typed yet (validation stops it before sending).
+      // NaN = a limit not typed yet (validation stops it before sending). Off is sent as 0, never blank.
       return [f.key, l.mode === 'unlimited' ? null : l.mode === 'none' ? 0 : l.value === '' ? NaN : Number(l.value)];
     }),
   );
+  return { ...keep, ...fromForm };
+};
 
-const sameEntitlements = (a, b, audience) => featuresFor(audience).every((f) => (a[f.key] ?? null) === (b[f.key] ?? null));
+/** Same limits? For blank-means-off keys, blank and 0 are both "off". */
+const norm = (f, v) => (isOff(f, v) ? 0 : v ?? null);
+export const sameEntitlements = (a, b, audience) => featuresFor(audience).every((f) => norm(f, a[f.key]) === norm(f, b[f.key]));
 
 function PlanEditor({ plan, audience, onClose }) {
   const dispatch = useDispatch();
@@ -234,7 +267,11 @@ function PlanEditor({ plan, audience, onClose }) {
     isFree,
     isActive: form.isActive,
     archivedAt: null,
-    entitlements: entitlementsOf(form),
+    entitlements: entitlementsOf(form, plan),
+  };
+  const applySuggested = () => {
+    setForm((p) => ({ ...p, limits: limitsOf({ entitlements: SUGGESTED_FREE[p.audience] }, p.audience) }));
+    setErrs((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith('entitlements.'))));
   };
 
   const subscribers = plan?.activeSubscribers ?? 0;
@@ -258,7 +295,9 @@ function PlanEditor({ plan, audience, onClose }) {
       if (f.locked !== undefined || l.mode !== 'limit') return;
       const n = Number(l.value);
       if (l.value === '' || !Number.isInteger(n) || n < 1 || n > MAX_LIMIT) {
-        local[`entitlements.${f.key}`] = 'Type a whole number from 1 to 10,00,000, or choose Unlimited / Not included.';
+        local[`entitlements.${f.key}`] = f.blankOff
+          ? 'Type a whole number from 1 to 10,00,000, or choose Not included.'
+          : 'Type a whole number from 1 to 10,00,000, or choose Unlimited / Not included.';
       }
     });
     return local;
@@ -323,7 +362,8 @@ function PlanEditor({ plan, audience, onClose }) {
       open
       onClose={onClose}
       size="xl"
-      title={editing ? `Edit ${plan.name}` : 'Create a new plan'}
+      // Say which audience: both Free plans are just called "Free".
+      title={editing ? `Edit ${plan.name} (${AUDIENCES.find((a) => a.value === plan.audience)?.single ?? ''} plan)` : 'Create a new plan'}
       subtitle={
         isFree
           ? 'This is the plan everyone starts on. You can change its name, description and what it includes.'
@@ -450,20 +490,55 @@ function PlanEditor({ plan, audience, onClose }) {
           <Step
             n={next()}
             title="Choose what's included"
-            hint={`For each feature: set how many a ${audienceInfo.single} gets, make it unlimited, or leave it out.`}
+            hint={`For each feature: set how many a ${audienceInfo.single} gets, make it unlimited, or leave it out. When someone reaches a limit, the app shows them an upgrade message.`}
           >
-            <div className="space-y-2.5">
-              {featuresFor(form.audience).map((f) => (
-                <LimitRow
-                  key={f.key}
-                  feature={f}
-                  limit={form.limits[f.key]}
-                  onChange={(v) => setLimit(f.key, v)}
-                  error={errs[`entitlements.${f.key}`]}
-                />
-              ))}
+            {isFree && (
+              <div className="mb-4 flex flex-col gap-3 rounded-xl border border-navy/20 bg-navy-soft/50 p-4 sm:flex-row sm:items-center">
+                <p className="flex-1 text-sm text-ink-2">
+                  Not sure what to give? Use the suggested Free limits
+                  {form.audience === 'advocate'
+                    ? '. With them, a free advocate who uses everything costs about ₹40–50 a month, and the ₹33-a-day budget covers about 20 such advocates.'
+                    : ' (5 consultation requests and 3 open requests a month, 500 MB of storage).'}
+                </p>
+                <Button variant="secondary" onClick={applySuggested} className="shrink-0">Fill in suggested Free limits</Button>
+              </div>
+            )}
+            <div className="space-y-5">
+              {FEATURE_GROUPS.map((g) => {
+                const list = featuresFor(form.audience).filter((f) => f.group === g.value);
+                if (!list.length) return null;
+                return (
+                  <section key={g.value}>
+                    <h4 className="text-xs font-semibold tracking-wider text-ink-3 uppercase">{g.label}</h4>
+                    {g.hint && <p className="mt-0.5 text-xs text-ink-3">{g.hint}</p>}
+                    <div className="mt-2 space-y-2.5">
+                      {list.map((f) => (
+                        <LimitRow
+                          key={f.key}
+                          feature={f}
+                          limit={form.limits[f.key]}
+                          onChange={(v) => setLimit(f.key, v)}
+                          error={errs[`entitlements.${f.key}`]}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
-            <p className="mt-3 text-xs text-ink-3">SOS and Call 112 are always free for everyone and are never part of a plan.</p>
+            {form.audience === 'client' && (
+              <p className="mt-3 flex items-start gap-2 rounded-xl bg-surface-sunk px-3.5 py-3 text-xs leading-5 text-ink-3">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Clients have only these three limits. <span className="font-medium text-ink-2">Court data</span> (linked cases, refreshes, searches,
+                  order PDFs, acts, AI summaries, FIR copies), <span className="font-medium text-ink-2">video posts</span>, active cases, job posts and proxy
+                  requests are advocate features: set them on the <span className="font-medium text-ink-2">Plans for advocates</span> tab.
+                </span>
+              </p>
+            )}
+            <p className="mt-3 text-xs text-ink-3">
+              SOS and Call 112 are always free for everyone and are never part of a plan. Video calls and call recordings will appear here once the app has them.
+            </p>
             {limitsChanged && (
               <Note className="mt-3">
                 Limit changes apply straight away to {isFree ? 'everyone without a paid plan' : `all ${subscribers} people on this plan`}.
