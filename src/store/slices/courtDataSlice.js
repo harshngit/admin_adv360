@@ -3,8 +3,8 @@ import { createListSlice, replaceOrDrop } from './createListSlice';
 import { adminApi } from '../../services/adminApi';
 
 /*
- * Court data lists (module 17): CNR codes → courts, the eCourts court directory, and live-stream links.
- * Settings and usage are one-off reads, loaded straight on their page.
+ * Court data lists (module 17): CNR codes → courts and the eCourts court directory.
+ * Settings, usage and live-stream links (one unpaged grouped list) are loaded straight on their pages.
  */
 
 /* CNR codes (establishments): keyed by `code`, not id. */
@@ -31,27 +31,5 @@ const complexes = createListSlice('courtComplexes', adminApi.listCourtComplexes,
 });
 export const { fetchList: fetchComplexes, fetchMore: fetchMoreComplexes } = complexes;
 
-/* Live-stream links */
-export const createStream = apiThunk('courtLiveStreams/create', (body) => adminApi.createCourtLiveStream(body));
-export const updateStream = apiThunk('courtLiveStreams/update', ({ id, patch }) => adminApi.updateCourtLiveStream(id, patch));
-export const deleteStream = apiThunk('courtLiveStreams/delete', async (id) => {
-  await adminApi.deleteCourtLiveStream(id);
-  return id;
-});
-const streams = createListSlice('courtLiveStreams', adminApi.listCourtLiveStreams, {
-  extraReducers: (builder) => {
-    builder
-      .addCase(createStream.fulfilled, (state, { payload }) => {
-        if (!state.params.courtId || state.params.courtId === payload.courtId) state.items.unshift(payload);
-      })
-      .addCase(updateStream.fulfilled, (state, { payload }) => replaceOrDrop(state, payload, () => true))
-      .addCase(deleteStream.fulfilled, (state, { payload }) => {
-        state.items = state.items.filter((s) => s.id !== payload);
-      });
-  },
-});
-export const { fetchList: fetchStreams, fetchMore: fetchMoreStreams } = streams;
-
 export const courtEstablishmentsReducer = establishments.reducer;
 export const courtComplexesReducer = complexes.reducer;
-export const courtLiveStreamsReducer = streams.reducer;

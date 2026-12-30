@@ -79,10 +79,46 @@ export const STREAM_KIND = {
   gov: { label: 'Government site (.gov.in)', short: 'gov.in', tone: 'green' },
   nic: { label: 'NIC site (.nic.in)', short: 'nic.in', tone: 'green' },
   youtube: { label: 'Official YouTube channel', short: 'YouTube', tone: 'red' },
+  web: { label: 'Found on the court’s official page', short: 'Court page', tone: 'blue' },
 };
 
-/** Same rule as the API: https on *.gov.in / *.nic.in, or YouTube (confirmed as official). */
-export function streamUrlProblem(url, officialYoutube) {
+/** Link types, always shown in this order (same as the app). */
+export const LINK_TYPES = [
+  { value: 'live_stream', label: 'Watch live', help: 'Public live stream of court proceedings' },
+  { value: 'vc_link', label: 'Join hearing (VC)', help: 'Webex / Zoom / Teams links for advocates and parties' },
+  { value: 'display_board', label: 'Live case status', help: 'Live display board: which case is being heard now (no video)' },
+];
+export const linkTypeLabel = (t) => LINK_TYPES.find((x) => x.value === t)?.label || t;
+
+/** active = shown in the app · broken = failed 2 checks in a row (hidden) · hidden = turned off by an admin. */
+export const LINK_STATUS = {
+  active: { label: 'Shown in the app', short: 'Shown', tone: 'green' },
+  broken: { label: 'Broken: failed 2 checks in a row, hidden from the app', short: 'Broken', tone: 'red' },
+  hidden: { label: 'Hidden by an admin', short: 'Hidden', tone: 'slate' },
+};
+export const LINK_SOURCE = {
+  admin: { label: 'Added by hand', tone: 'brass' },
+  discovered: { label: 'Found automatically', tone: 'blue' },
+};
+
+/** Result of the automatic search of a court's website. */
+export const DISCOVERY_STATUS = {
+  found: { label: 'Links found', tone: 'green', help: 'Official links were found on the court’s website.' },
+  not_found: { label: 'Nothing found', tone: 'amber', help: 'Nothing on the homepage (often a site that needs JavaScript). Add the link by hand.' },
+  blocked: { label: 'Blocked', tone: 'red', help: 'The court’s site asks robots not to read it. Add the link by hand.' },
+  error: { label: 'Error', tone: 'red', help: 'The site failed (certificate or time-out problem). Add the link by hand.' },
+  skipped: { label: 'Skipped', tone: 'slate', help: 'No .gov.in / .nic.in homepage to search.' },
+  not_run: { label: 'Not run yet', tone: 'slate', help: 'The search hasn’t run for this court yet.' },
+  missing_court: { label: 'Court not in our list', tone: 'amber', help: 'This court isn’t in our courts list, so its links can’t be saved. Add the court first.' },
+};
+
+export const COURT_TYPE_LABEL = { supreme_court: 'Supreme Court', high_court: 'High Court' };
+
+/** Allahabad High Court courts may also use *.allahabadhighcourt.in (any link type). */
+export const isAllahabad = (court) => /allahabad/i.test(court?.name || '');
+
+/** Same rule as the API: https on *.gov.in / *.nic.in, the court's official YouTube channel, or allahabadhighcourt.in for Allahabad HC. */
+export function streamUrlProblem(url, officialYoutube, court) {
   let u;
   try {
     u = new URL(url);
@@ -93,6 +129,9 @@ export function streamUrlProblem(url, officialYoutube) {
   const host = u.hostname.toLowerCase();
   if (/(^|\.)gov\.in$/.test(host) || /(^|\.)nic\.in$/.test(host)) return null;
   if (/(^|\.)(youtube\.com|youtu\.be)$/.test(host)) return officialYoutube ? null : 'Tick the box to confirm this is the court’s official YouTube channel.';
+  if (/(^|\.)allahabadhighcourt\.in$/.test(host)) {
+    return isAllahabad(court) ? null : 'allahabadhighcourt.in links are allowed only for the Allahabad High Court.';
+  }
   return 'Only official links are allowed: a .gov.in or .nic.in website, or the court’s official YouTube channel.';
 }
 export const isYoutube = (url) => /(^|\.)(youtube\.com|youtu\.be)(\/|$|:)/i.test(String(url).replace(/^https?:\/\//, ''));

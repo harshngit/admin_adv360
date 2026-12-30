@@ -183,10 +183,22 @@ export const adminApi = {
   startCourtDirectorySync: () => api.post('/court-directory/sync'),
   /** { providerEnabled, run, complexes, courtrooms } */
   getCourtDirectoryStatus: () => api.get('/court-directory/status'),
-  /** Super, moderator. query: courtId, cursor, limit */
+  /**
+   * Any admin. Every court with its links grouped by type (live_stream / vc_link / display_board), incl. hidden and
+   * broken ones, plus the last website search (discovery). Not paged. query: type, status, state, q (≥ 2)
+   */
+  listLiveStreamCourts: (query) => api.get('/live-streams', query),
+  /** Super, moderator. Flat list (old route). query: courtId, cursor, limit */
   listCourtLiveStreams: (query) => api.get('/court-live-streams', query),
-  /** { courtId, title, url, sortOrder?, isActive?, officialYoutube? }. Only https *.gov.in / *.nic.in, or official YouTube. */
+  /**
+   * { courtId, title, url, type, sortOrder?, isActive?, officialYoutube? }. Only https *.gov.in / *.nic.in, official YouTube,
+   * or *.allahabadhighcourt.in for Allahabad HC. Not checked by the server, so sites that block it can still be added.
+   */
   createCourtLiveStream: (body) => api.post('/court-live-streams', body, IDEM),
+  /** Super, moderator. Website search results per court (SC + High Courts). */
+  listLiveStreamDiscovery: () => api.get('/court-live-streams/discovery'),
+  /** Re-run one court's search now (can take a minute; a 504 can come while it still finishes). */
+  runLiveStreamDiscovery: (courtId) => api.post(`/court-live-streams/discovery/${id(courtId)}/run`),
   updateCourtLiveStream: (lid, patch) => api.patch(`/court-live-streams/${id(lid)}`, patch),
   /** Soft delete → 204 */
   deleteCourtLiveStream: (lid) => api.delete(`/court-live-streams/${id(lid)}`),

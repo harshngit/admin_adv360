@@ -19,7 +19,8 @@ export const livePages = [
   // Court data (module 17): moderator + super; the full directory update and the settings are super only.
   { key: 'courtEstablishments', path: '/court-codes', title: 'CNR court codes', icon: Hash, group: 'Legal data', roles: ['Moderator'] },
   { key: 'courtDirectory', path: '/court-directory', title: 'Court directory', icon: Network, group: 'Legal data', roles: ['Moderator'] },
-  { key: 'courtLiveStreams', path: '/court-live-streams', title: 'Court live streams', icon: MonitorPlay, group: 'Legal data', roles: ['Moderator'] },
+  // Any admin can view live streams; adding / editing and website discovery are moderator + super.
+  { key: 'courtLiveStreams', path: '/court-live-streams', title: 'Court live streams', icon: MonitorPlay, group: 'Legal data', roles: ['Moderator', 'Verifier'] },
   // Every admin writes blogs; imported news inside it is moderator / super only.
   { key: 'legalUpdates', path: '/legal-updates', title: 'News & blogs', icon: Newspaper, group: 'Legal data', roles: ['Moderator', 'Verifier'] },
   { key: 'plans', path: '/plans', title: 'Plans & pricing', icon: Layers, group: 'Billing', roles: [] },

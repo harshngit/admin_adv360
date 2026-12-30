@@ -3,6 +3,20 @@
 // Shapes follow /docs/openapi.json. Used only when VITE_API_URL is unset.
 
 const DAY = 864e5;
+
+/** gov / nic / youtube / web (allahabadhighcourt.in), or null for a site that isn't allowed. */
+function kindOfUrl(url) {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    if (/(^|\.)gov\.in$/.test(h)) return 'gov';
+    if (/(^|\.)nic\.in$/.test(h)) return 'nic';
+    if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return 'youtube';
+    if (/(^|\.)allahabadhighcourt\.in$/.test(h)) return 'web';
+  } catch {
+    /* not a URL */
+  }
+  return null;
+}
 const STATE_CODE = { Maharashtra: 'MH', Goa: 'GA', Delhi: 'DL', Karnataka: 'KA', Gujarat: 'GJ' };
 const RANGES = {
   dailyBudgetPaise: [0, 100000000], jobSharePct: [0, 100], refreshCooldownHours: [1, 168], snapshotFreshHours: [1, 720],
@@ -42,18 +56,54 @@ export function createCourtDataDb({ uuid, courts, users }) {
       lastSyncedAt: iso(-3 * DAY), syncError: null,
     }));
 
+  // The live-stream screens list the Supreme Court and High Courts first, so the demo adds a few.
+  const addCourt = (name, kind, state, district) => {
+    const c = {
+      id: uuid(), name, kind, state, district, city: district, address: null, pincode: null, phone: null, ecourtsCode: null, parentCourtId: null,
+      location: null, websiteUrl: null, ecourtsUrl: null, causeListUrl: null, displayBoardUrl: null, sourceUrl: null, saturdayRule: 'unknown',
+      subordinateSaturdayRule: 'unknown', linksVerifiedAt: null, isActive: true, createdAt: iso(-60 * DAY), updatedAt: iso(-60 * DAY),
+    };
+    courts.push(c);
+    return c;
+  };
   const hc = courts[0];
+  const sc = addCourt('Supreme Court of India', 'supreme_court', 'Delhi', 'New Delhi');
+  const allahabad = addCourt('Allahabad High Court', 'high_court', 'Uttar Pradesh', 'Prayagraj');
+  const delhi = addCourt('Delhi High Court', 'high_court', 'Delhi', 'New Delhi');
+  const gujarat = addCourt('Gujarat High Court', 'high_court', 'Gujarat', 'Ahmedabad');
+
+  // Links: type live_stream / vc_link / display_board; source admin (by hand) or discovered (found on the court site).
+  const S = (court, type, title, url, extra = {}) => ({ courtId: court.id, type, title, url, ...extra });
   const streams = [
-    { courtId: hc.id, title: 'Court hall 1 live (Chief Justice)', url: 'https://bombayhighcourt.nic.in/live/court1', kind: 'nic', sortOrder: 0 },
-    { courtId: hc.id, title: 'Court hall 2 live', url: 'https://bombayhighcourt.nic.in/live/court2', kind: 'nic', sortOrder: 1 },
-    { courtId: hc.id, title: 'Official YouTube channel', url: 'https://www.youtube.com/@BombayHighCourtLive', kind: 'youtube', sortOrder: 5, isActive: false },
-    { courtId: courts[1]?.id ?? hc.id, title: 'District court live', url: 'https://districts.ecourts.gov.in/live', kind: 'gov', sortOrder: 0 },
-  ].map((s, i) => ({ id: uuid(), isActive: true, createdAt: iso(-(i + 2) * DAY), updatedAt: iso(-(i + 1) * DAY), deletedAt: null, ...s }));
+    S(sc, 'live_stream', 'Live court proceedings', 'https://www.sci.gov.in/live-streaming/', { source: 'admin' }),
+    S(sc, 'display_board', 'Display board', 'https://cdb.sci.gov.in/', { source: 'admin' }),
+    S(allahabad, 'live_stream', 'Court View: live courts', 'https://courtview2.allahabadhighcourt.in/courtview/', { source: 'discovered', sourcePageUrl: 'https://www.allahabadhighcourt.in/' }),
+    S(allahabad, 'display_board', 'Cause list display board', 'https://www.allahabadhighcourt.in/display/', { source: 'discovered', sourcePageUrl: 'https://www.allahabadhighcourt.in/' }),
+    S(hc, 'live_stream', 'Court hall 1 live (Chief Justice)', 'https://bombayhighcourt.nic.in/live/court1', { source: 'discovered', sourcePageUrl: 'https://bombayhighcourt.nic.in/' }),
+    S(hc, 'live_stream', 'Official YouTube channel', 'https://www.youtube.com/@BombayHighCourtLive', { source: 'admin', isActive: false }),
+    S(hc, 'vc_link', 'Join hearing: Court 5 (Webex)', 'https://bombayhighcourt.nic.in/vc/court5', { source: 'discovered', sourcePageUrl: 'https://bombayhighcourt.nic.in/vc.php' }),
+    S(hc, 'display_board', 'Live display board', 'https://bombayhighcourt.nic.in/display', { source: 'discovered', failCount: 2, broken: true, sourcePageUrl: 'https://bombayhighcourt.nic.in/' }),
+    S(delhi, 'vc_link', 'VC links for all courts', 'https://delhihighcourt.nic.in/vc-links', { source: 'admin' }),
+  ].map((s, i) => ({
+    id: uuid(), isActive: true, sortOrder: i % 3, failCount: 0, broken: false, createdAt: iso(-(i + 2) * DAY), updatedAt: iso(-(i + 1) * DAY), deletedAt: null,
+    foundAt: s.source === 'discovered' ? iso(-(i + 3) * DAY) : null, lastCheckedAt: s.source === 'discovered' ? iso(-DAY / 2) : null,
+    kind: kindOfUrl(s.url), ...s,
+  }));
+
+  // Last website search per court (Supreme Court + High Courts), plus courts we don't have.
+  const discovery = [
+    { courtId: sc.id, courtName: sc.name, homepageUrl: 'https://www.sci.gov.in/', status: 'error', error: 'The site answered 403 to our checker. Add links by hand.', lastRunAt: iso(-3 * DAY) },
+    { courtId: allahabad.id, courtName: allahabad.name, homepageUrl: 'https://www.allahabadhighcourt.in/', status: 'found', lastRunAt: iso(-3 * DAY) },
+    { courtId: hc.id, courtName: hc.name, homepageUrl: 'https://bombayhighcourt.nic.in/', status: 'found', lastRunAt: iso(-3 * DAY) },
+    { courtId: delhi.id, courtName: delhi.name, homepageUrl: 'https://delhihighcourt.nic.in/', status: 'not_found', lastRunAt: iso(-3 * DAY) },
+    { courtId: gujarat.id, courtName: gujarat.name, homepageUrl: 'https://gujarathighcourt.nic.in/', status: 'not_run', lastRunAt: null },
+    { courtId: null, courtName: 'Orissa High Court', homepageUrl: 'https://www.orissahighcourt.nic.in/', status: 'missing_court', lastRunAt: null },
+  ];
 
   const lastRun = { id: uuid(), trigger: 'job', status: 'done', requests: 412, errors: 3, startedAt: iso(-2 * DAY), finishedAt: iso(-2 * DAY + 5.4e6), steps: complexes.length, pending: 0, failed: 1 };
 
   return {
-    envDefaults, overrides, establishments, complexes, streams, run: lastRun, settingsUpdatedAt: iso(-5 * DAY),
+    envDefaults, overrides, establishments, complexes, streams, discovery, run: lastRun, settingsUpdatedAt: iso(-5 * DAY),
     topUsers: users.filter((u) => u.role === 'advocate').slice(0, 4).map((u, i) => ({ userId: u.id, name: u.fullName, paidTaps: 18 - i * 4, paise: (18 - i * 4) * 250 })),
   };
 }
@@ -274,43 +324,113 @@ export function handleCourtData({ is, body, query, fail, invalid, log, uuid, now
   }
   if (is('GET', '/court-directory/status')) return status();
 
-  /* Live-stream links (super, moderator) */
-  const kindOf = (url) => {
-    try {
-      const h = new URL(url).hostname.toLowerCase();
-      if (/(^|\.)gov\.in$/.test(h)) return 'gov';
-      if (/(^|\.)nic\.in$/.test(h)) return 'nic';
-      if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return 'youtube';
-    } catch {
-      /* not a URL */
-    }
-    return null;
-  };
-  const checkUrl = (url, officialYoutube) => {
+  /* Live-stream links: grouped page (any admin), add / edit / hide / remove and website search (super, moderator) */
+  const TYPES = ['live_stream', 'vc_link', 'display_board'];
+  const kindOf = kindOfUrl;
+  const checkUrl = (url, officialYoutube, court) => {
     if (!/^https:\/\//.test(url || '')) return 'Must be an https link.';
     const kind = kindOf(url);
     if (!kind) return 'Only *.gov.in, *.nic.in or the court’s official YouTube channel.';
     if (kind === 'youtube' && officialYoutube !== true) return 'Confirm the official YouTube channel (officialYoutube: true).';
+    if (kind === 'web' && !/allahabad/i.test(court?.name || '')) return 'allahabadhighcourt.in is allowed only for the Allahabad High Court.';
     return null;
   };
-  const streamView = ({ deletedAt, ...s }) => s;
+  const platformOf = (s) => (s.kind === 'youtube' ? 'youtube' : 'website');
+  const noteOf = (s) =>
+    s.type === 'vc_link' ? 'Join from the court’s page (Webex / Zoom / Teams)'
+      : s.type === 'display_board' ? 'Shows which case is being heard now'
+        : platformOf(s) === 'youtube' ? 'Opens in the YouTube app' : 'Opens the court’s live-stream page';
+  const statusOf = (s) => (!s.isActive ? 'hidden' : s.broken ? 'broken' : 'active');
+  const courtRank = (c) => (c.kind === 'supreme_court' ? 0 : c.kind === 'high_court' ? 1 : 2);
+  const live = () => cdb.streams.filter((s) => !s.deletedAt);
+  const checkType = (t, fields) => t !== undefined && !TYPES.includes(t) && fields.push({ path: 'type', message: 'live_stream, vc_link or display_board.' });
+
+  // Old flat shape (still returned by add / edit and the old list).
+  const streamView = (s) => ({
+    id: s.id, courtId: s.courtId, title: s.title, url: s.url, kind: s.kind, type: s.type, sortOrder: s.sortOrder, isActive: s.isActive,
+    createdAt: s.createdAt, updatedAt: s.updatedAt,
+  });
+  const adminLinkView = (s) => ({
+    title: s.title, url: s.url, type: s.type, platform: platformOf(s), note: noteOf(s), id: s.id, kind: s.kind, source: s.source,
+    status: statusOf(s), failCount: s.failCount, lastCheckedAt: s.lastCheckedAt, foundAt: s.foundAt, sortOrder: s.sortOrder,
+  });
+  const discoveryView = (d) => {
+    const c = d.courtId ? courtOf(d.courtId) : null;
+    return {
+      court: c ? { id: c.id, name: c.name, state: c.state } : null, courtName: d.courtName, homepageUrl: d.homepageUrl, status: d.status,
+      error: d.error ?? null, lastRunAt: d.lastRunAt,
+      links: live().filter((s) => s.courtId === d.courtId && s.source === 'discovered').map((s) => ({
+        id: s.id, title: s.title, url: s.url, platform: platformOf(s), type: s.type, source: s.source, status: s.broken ? 'broken' : 'active',
+        isActive: s.isActive, sourcePageUrl: s.sourcePageUrl ?? null, foundAt: s.foundAt, lastCheckedAt: s.lastCheckedAt, failCount: s.failCount,
+      })),
+    };
+  };
+
+  if (is('GET', '/live-streams')) {
+    if (query.type && !TYPES.includes(query.type)) return invalid([{ path: 'type', message: 'live_stream, vc_link or display_board.' }]);
+    if (query.status && !['active', 'broken', 'hidden'].includes(query.status)) return invalid([{ path: 'status', message: 'active, broken or hidden.' }]);
+    if (query.q !== undefined && String(query.q).length < 2) return invalid([{ path: 'q', message: 'At least 2 characters.' }]);
+    const searched = new Set(cdb.discovery.filter((d) => d.courtId && d.lastRunAt).map((d) => d.courtId));
+    const ids = new Set([...live().map((s) => s.courtId), ...searched]);
+    let rows = [...ids].map(courtOf).filter(Boolean).map((court) => {
+      let links = live().filter((s) => s.courtId === court.id);
+      if (query.type) links = links.filter((s) => s.type === query.type);
+      if (query.status) links = links.filter((s) => statusOf(s) === query.status);
+      const grouped = Object.fromEntries(TYPES.map((t) => [t, links.filter((s) => s.type === t).sort((a, b) => a.sortOrder - b.sortOrder).map(adminLinkView)]));
+      const d = cdb.discovery.find((x) => x.courtId === court.id);
+      return {
+        court: { id: court.id, name: court.name, state: court.state, type: court.kind },
+        links: grouped,
+        discovery: d && d.lastRunAt ? { status: d.status, error: d.error ?? null, homepageUrl: d.homepageUrl, lastRunAt: d.lastRunAt } : null,
+        count: links.length,
+      };
+    });
+    // With a type / status filter only courts with matching links; without, searched courts show even with none.
+    if (query.type || query.status) rows = rows.filter((r) => r.count);
+    if (query.state) rows = rows.filter((r) => String(r.court.state).toLowerCase() === String(query.state).toLowerCase());
+    if (query.q) rows = rows.filter((r) => r.court.name.toLowerCase().includes(String(query.q).toLowerCase()));
+    rows.sort((a, b) => courtRank(courtOf(a.court.id)) - courtRank(courtOf(b.court.id)) || a.court.name.localeCompare(b.court.name));
+    return { items: rows.map(({ count, ...r }) => r), nextCursor: null };
+  }
+
+  if (is('GET', '/court-live-streams/discovery')) return { items: cdb.discovery.map(discoveryView), nextCursor: null };
+  if ((m = is('POST', '/court-live-streams/discovery/:courtId/run'))) {
+    const d = cdb.discovery.find((x) => x.courtId === m.courtId);
+    if (!d) return fail(404, 'NOT_FOUND', 'This court has no website search.');
+    // Demo: a site that found nothing still finds nothing; one not run yet finds a live stream.
+    if (d.status === 'not_run') {
+      const c = courtOf(d.courtId);
+      cdb.streams.push({
+        id: uuid(), courtId: c.id, type: 'live_stream', title: 'Live streaming of court proceedings', url: `${d.homepageUrl.replace(/\/$/, '')}/live-streaming`,
+        kind: kindOf(d.homepageUrl), source: 'discovered', sourcePageUrl: d.homepageUrl, isActive: true, broken: false, failCount: 0, sortOrder: 0,
+        foundAt: now(), lastCheckedAt: now(), createdAt: now(), updatedAt: now(), deletedAt: null,
+      });
+      d.status = 'found';
+    }
+    d.lastRunAt = now();
+    log('court_live_stream.discovery_run', 'court', d.courtId);
+    return discoveryView(d);
+  }
+
   if (is('GET', '/court-live-streams')) {
-    let items = cdb.streams.filter((s) => !s.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    let items = live().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     if (query.courtId) items = items.filter((s) => s.courtId === query.courtId);
     return page(items.map(streamView), { ...query, limit: query.limit || 50 });
   }
   if (is('POST', '/court-live-streams')) {
     const b = body || {};
     const fields = [];
-    if (!courtOf(b.courtId)) fields.push({ path: 'courtId', message: 'Pick one of our courts.' });
+    const court = courtOf(b.courtId);
+    if (!court) fields.push({ path: 'courtId', message: 'Pick one of our courts.' });
     if (!String(b.title || '').trim() || String(b.title).length > 120) fields.push({ path: 'title', message: '1 to 120 characters.' });
-    const urlProblem = checkUrl(b.url, b.officialYoutube);
+    const urlProblem = checkUrl(b.url, b.officialYoutube, court);
     if (urlProblem) fields.push({ path: 'url', message: urlProblem });
+    checkType(b.type, fields);
     if (b.sortOrder !== undefined && !(Number.isInteger(b.sortOrder) && b.sortOrder >= 0 && b.sortOrder <= 1000)) fields.push({ path: 'sortOrder', message: '0 to 1000.' });
     if (fields.length) return invalid(fields);
     const s = {
-      id: uuid(), courtId: b.courtId, title: b.title.trim(), url: b.url, kind: kindOf(b.url), sortOrder: b.sortOrder ?? 0, isActive: b.isActive ?? true,
-      createdAt: now(), updatedAt: now(), deletedAt: null,
+      id: uuid(), courtId: b.courtId, type: b.type ?? 'live_stream', title: b.title.trim(), url: b.url, kind: kindOf(b.url), sortOrder: b.sortOrder ?? 0,
+      isActive: b.isActive ?? true, source: 'admin', broken: false, failCount: 0, foundAt: null, lastCheckedAt: null, createdAt: now(), updatedAt: now(), deletedAt: null,
     };
     cdb.streams.push(s);
     log('court_live_stream.create', 'court_live_stream', s.id);
@@ -324,13 +444,14 @@ export function handleCourtData({ is, body, query, fail, invalid, log, uuid, now
     const fields = [];
     if (b.title !== undefined && (!String(b.title).trim() || String(b.title).length > 120)) fields.push({ path: 'title', message: '1 to 120 characters.' });
     if (b.url !== undefined) {
-      const urlProblem = checkUrl(b.url, b.officialYoutube);
+      const urlProblem = checkUrl(b.url, b.officialYoutube, courtOf(s.courtId));
       if (urlProblem) fields.push({ path: 'url', message: urlProblem });
     }
+    checkType(b.type, fields);
     if (b.sortOrder !== undefined && !(Number.isInteger(b.sortOrder) && b.sortOrder >= 0 && b.sortOrder <= 1000)) fields.push({ path: 'sortOrder', message: '0 to 1000.' });
     if (fields.length) return invalid(fields);
-    ['title', 'url', 'sortOrder', 'isActive'].forEach((k) => b[k] !== undefined && (s[k] = k === 'title' ? b[k].trim() : b[k]));
-    if (b.url !== undefined) s.kind = kindOf(b.url);
+    ['title', 'url', 'sortOrder', 'isActive', 'type'].forEach((k) => b[k] !== undefined && (s[k] = k === 'title' ? b[k].trim() : b[k]));
+    if (b.url !== undefined) Object.assign(s, { kind: kindOf(b.url), broken: false, failCount: 0 });
     s.updatedAt = now();
     log('court_live_stream.update', 'court_live_stream', s.id);
     return streamView(s);
