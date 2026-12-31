@@ -12,11 +12,11 @@ import { cn } from '../utils/helpers';
 /** Tiny, safe Markdown preview: headings, bold, italics, bullet and numbered lists, quotes, links. No HTML is injected. */
 export function MarkdownPreview({ text }) {
   const inline = (s, key) =>
-    s.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\(https:\/\/[^)\s]+\))/g).map((part, i) => {
+    s.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\((?:https:\/\/|mailto:)[^)\s]+\))/g).map((part, i) => {
       const k = `${key}-${i}`;
       if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={k} className="font-semibold text-ink">{part.slice(2, -2)}</strong>;
       if (/^\*[^*]+\*$/.test(part)) return <em key={k}>{part.slice(1, -1)}</em>;
-      const m = part.match(/^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/);
+      const m = part.match(/^\[([^\]]+)\]\(((?:https:\/\/|mailto:)[^)\s]+)\)$/);
       if (m) return <a key={k} href={m[2]} target="_blank" rel="noreferrer noopener" className="text-navy underline">{m[1]}</a>;
       return part;
     });

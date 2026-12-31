@@ -203,6 +203,47 @@ export const adminApi = {
   /** Soft delete → 204 */
   deleteCourtLiveStream: (lid) => api.delete(`/court-live-streams/${id(lid)}`),
 
+  /* Website contact messages (moderator, super). Every change is audited. */
+  /** query: status (new|read|replied|spam), from / to (YYYY-MM-DD, India time, both included), q, limit (1–50), cursor */
+  listContactSubmissions: (query) => api.get('/contact-submissions', query),
+  /** Full message: + message, consentAt, internalNote, userAgent, handledBy, handledAt */
+  getContactSubmission: (cid) => api.get(`/contact-submissions/${id(cid)}`),
+  /** { status?, internalNote? } (at least one). Sets handledBy / handledAt to you. */
+  updateContactSubmission: (cid, patch) => api.patch(`/contact-submissions/${id(cid)}`, patch),
+
+  /* Legal pages for the website (moderator: create / edit / delete drafts; super: also publish) */
+  listLegalPages: () => api.get('/legal-pages'),
+  /** + content (the working draft, Markdown) and versions (published, newest first) */
+  getLegalPage: (slug) => api.get(`/legal-pages/${id(slug)}`),
+  /** { slug, title, content? } → draft. 409 SLUG_TAKEN */
+  createLegalPage: (body) => api.post('/legal-pages', body, IDEM),
+  /** Save the draft; the live version stays until publish. { title, content } */
+  saveLegalPage: (slug, body) => api.put(`/legal-pages/${id(slug)}`, body),
+  /** Super only. 422 EMPTY_CONTENT, 409 NOTHING_TO_PUBLISH */
+  publishLegalPage: (slug) => api.post(`/legal-pages/${id(slug)}/publish`),
+  /** Never-published pages only → 204. 409 PAGE_PUBLISHED */
+  deleteLegalPage: (slug) => api.delete(`/legal-pages/${id(slug)}`),
+  /** { slug, version, title, content, contentHtml, publishedAt, publishedBy } */
+  getLegalPageVersion: (slug, version) => api.get(`/legal-pages/${id(slug)}/versions/${id(version)}`),
+
+  /* Legal news import (GNews). Moderator + super; running an import is super only. Every change is audited. */
+  /** provider, keyConfigured, showFullContent, autoPublish, callsToday, cap, stoppedToday, stopReason, lastRunAt, lastSuccessAt, lastRun */
+  getLegalNewsStatus: () => api.get('/legal-news/status'),
+  /** Super. Uses up to 7 of today's calls → the run report. */
+  runLegalNewsImport: () => api.post('/legal-news/import', undefined, IDEM),
+  /** { keywords, politicsKeywords, allowedPhrases, blockedWords, trustedPublishers } */
+  getLegalNewsFilters: () => api.get('/legal-news/filters'),
+  /** Each list sent replaces the stored one (saved lower case). keywords can't be empty. */
+  updateLegalNewsFilters: (patch) => api.put('/legal-news/filters', patch),
+  /** { items: [{ host, reason, createdAt, hiddenItems }] } */
+  listBlockedPublishers: () => api.get('/legal-news/publishers/blocked'),
+  /** { host, reason? }: a full link works too. Hides all their items at once. */
+  blockPublisher: (host, reason) => api.post('/legal-news/publishers/blocked', reason ? { host, reason } : { host }, IDEM),
+  /** 204; their items show again (except ones taken down one by one). 404 if not blocked. */
+  unblockPublisher: (host) => api.delete('/legal-news/publishers/blocked', { query: { host } }),
+  /** Hide one news item for good (a later import never brings it back). reason ≤ 300. 409 if already taken down. */
+  takedownLegalNews: (nid, reason) => api.post(`/legal-news/${id(nid)}/takedown`, { reason }),
+
   /* Background jobs (super) */
   listBackgroundJobs: () => api.get('/jobs'),
 };

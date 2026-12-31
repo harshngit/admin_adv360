@@ -16,7 +16,8 @@
       "Bash(sed -i 's#^await visit\\('\\\\''/users'\\\\'', \\\\['\\\\''App users'\\\\''\\\\], '\\\\''App users \\(SOS controls\\)'\\\\''\\);\\\\nawait click\\(document.querySelector\\('\\\\''tbody tr'\\\\''\\)\\);##' /c/Users/Lenovo/AppData/Local/Temp/claude/d--Clients-adv360-advo360-admin/95d44895-edf0-49c9-8e55-ff5e6839cad2/scratchpad/render.test.jsx)",
       "Bash(grep -oE \"^[^:]+:[0-9]+:.{0,110}\")",
       "Bash(sed -i -e \"/^import { resourceReducers } from '.\\\\/slices\\\\/resources';$/d\" -e \"/^    \\\\/\\\\/ Sample-data pages \\(no API yet\\)$/d\" -e \"/^    \\\\.\\\\.\\\\.resourceReducers,$/d\" store/index.js)",
-      "Bash(git rm *)"
+      "Bash(git rm *)",
+      "Bash(grep -n \"const news = isNews\\(update\\);\\\\|const \\\\[dialog, setDialog\\\\]\\\\|import {$\" src/pages/LegalUpdateEditor.jsx)"
     ]
   }
 }

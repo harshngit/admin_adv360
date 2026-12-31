@@ -19,6 +19,7 @@ import plansReducer from './slices/plansSlice';
 import couponsReducer from './slices/couponsSlice';
 import paymentsReducer from './slices/paymentsSlice';
 import { courtComplexesReducer, courtEstablishmentsReducer } from './slices/courtDataSlice';
+import contactsReducer from './slices/contactSlice';
 import { setSessionExpiredHandler } from '../services/api';
 
 export const store = configureStore({
@@ -45,6 +46,7 @@ export const store = configureStore({
     payments: paymentsReducer,
     courtEstablishments: courtEstablishmentsReducer,
     courtComplexes: courtComplexesReducer,
+    contacts: contactsReducer,
   },
 });
 

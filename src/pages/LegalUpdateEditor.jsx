@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertCircle, Archive, ArrowLeft, Clock, ExternalLink, FileText, History, ImagePlus, Loader2, Lock, Paperclip, RefreshCw, RotateCcw, Save, Send,
-  Trash2, Undo2, Upload, X,
+  AlertCircle, Archive, ArrowLeft, Ban, Clock, ExternalLink, EyeOff, FileText, History, ImagePlus, Loader2, Lock, Paperclip, RefreshCw, RotateCcw, Save,
+  Send, Trash2, Undo2, Upload, X,
 } from 'lucide-react';
 import Panel, { DetailList, ErrorState } from '../components/ui/Panel';
 import NewsImage from '../components/NewsImage';
@@ -13,7 +13,11 @@ import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import ReasonDialog from '../components/ui/ReasonDialog';
 import FormField from '../components/ui/FormField';
+import { adminApi } from '../services/adminApi';
+import { toErrorPayload } from '../services/api';
+import { NEWS_ERRORS, hostOf, newsErrorMessage } from '../config/legalNews';
 import {
   archiveUpdate, createUpdate, deleteUpdate, fetchRevisions, fetchUpdate, publishUpdate, saveUpdate, unpublishUpdate,
 } from '../store/slices/legalUpdatesSlice';
@@ -103,7 +107,7 @@ export default function LegalUpdateEditor() {
 
   // Free the local preview link when the cover changes or the page closes.
   useEffect(() => () => cover?.previewUrl && URL.revokeObjectURL(cover.previewUrl), [cover]);
-  const [dialog, setDialog] = useState(null); // 'publish' | 'delete' | 'revisions'
+  const [dialog, setDialog] = useState(null); // 'publish' | 'delete' | 'revisions' | 'takedown' | 'block'
   const [notify, setNotify] = useState(true);
   const [original, setOriginal] = useState(false);
   const [revisions, setRevisions] = useState(null);
@@ -157,6 +161,8 @@ export default function LegalUpdateEditor() {
 
   // Imported news is read-only: shown as the publisher wrote it. Admins only decide whether it appears.
   const news = isNews(update);
+  // The publisher's website, for "Block publisher" (stored by the server without www.).
+  const publisherHost = news ? hostOf(update?.originalUrl || update?.sourceUrl || '') || null : null;
   const validate = (links) => {
     const local = validateSeo(form, links);
     if (!form.title.trim()) local.title = 'Required.';
@@ -327,6 +333,17 @@ export default function LegalUpdateEditor() {
           </div>
           <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap lg:pt-1">
             {update && !news && <Button variant="ghost" icon={History} onClick={openRevisions}>Revisions</Button>}
+            {/* Imported news: hide this one item for good, or block everything from its publisher */}
+            {news && update.status !== 'rejected' && (
+              <Button variant="ghost" icon={EyeOff} className="text-oxblood hover:bg-oxblood-soft hover:text-oxblood" disabled={Boolean(busy)} onClick={() => setDialog('takedown')}>
+                Take down
+              </Button>
+            )}
+            {news && publisherHost && (
+              <Button variant="ghost" icon={Ban} disabled={Boolean(busy)} onClick={() => setDialog('block')} title={`Hide every article from ${publisherHost}`}>
+                Block publisher
+              </Button>
+            )}
             {update && st !== 'published' && <Button variant="ghost" icon={Trash2} className="text-oxblood hover:bg-oxblood-soft hover:text-oxblood" onClick={() => setDialog('delete')}>Delete</Button>}
             {st === 'published' && (
               <>
@@ -390,6 +407,7 @@ export default function LegalUpdateEditor() {
                   ['Title', update.title, { full: true }],
                   ['Summary', update.excerpt, { full: true }],
                   ['Category', humanize(update.category)],
+                  update.author && ['Written by', typeof update.author === 'object' ? update.author.name : update.author],
                   ['Court', update.court],
                 ]}
               />
@@ -398,8 +416,33 @@ export default function LegalUpdateEditor() {
                   <p className="mb-2 text-xs font-medium tracking-wide text-ink-3 uppercase">Body</p>
                   <div className="rounded-lg border border-line p-4"><MarkdownPreview text={update.bodyMd} /></div>
                 </div>
+              ) : update.content ? (
+                // Imported news: the full text as GNews sent it. Shown as plain text (never as HTML).
+                <div>
+                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-xs font-medium tracking-wide text-ink-3 uppercase">Full article text</p>
+                    <span className="text-xs text-ink-3">
+                      {update.content.trim().split(/\s+/).length.toLocaleString('en-IN')} words{update.readMins ? ` · ${update.readMins} min read` : ''}
+                    </span>
+                  </div>
+                  <div className="scroll-thin max-h-128 overflow-y-auto rounded-lg border border-line p-4">
+                    <div className="space-y-3 text-sm leading-relaxed text-ink-2">
+                      {update.content.split(/\n\s*\n|\r\n\s*\r\n/).map((para) => para.trim()).filter(Boolean).map((para, i) => (
+                        <p key={i} className="whitespace-pre-line">{para}</p>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs text-ink-3">
+                    The app shows this text when full articles are switched on in the server settings (see News import → Import status).
+                    Otherwise it shows the summary and “Read the original”.
+                  </p>
+                </div>
               ) : (
-                <p className="text-sm text-ink-3">No article text is stored. People in the app tap through to read it on the publisher’s website.</p>
+                <p className="text-sm text-ink-3">
+                  {update.bodyAvailable === false
+                    ? 'GNews sent only part of the text, so it was saved without a body. People in the app read the summary and tap through to the publisher’s website.'
+                    : 'No article text is stored. People in the app tap through to read it on the publisher’s website.'}
+                </p>
               )}
             </div>
           </Panel>
@@ -607,6 +650,52 @@ export default function LegalUpdateEditor() {
         </div>
       </Modal>
 
+      <ReasonDialog
+        open={dialog === 'takedown'}
+        onClose={() => setDialog(null)}
+        title="Take this news item down?"
+        subtitle="It’s hidden at once, and later imports never bring it back."
+        label="Why?"
+        placeholder="e.g. publisher request"
+        min={3}
+        max={300}
+        tone="danger"
+        confirmLabel="Take down"
+        errorMessages={{ NOT_FOUND: NEWS_ERRORS.NOT_FOUND }}
+        onSubmit={async (reason) => {
+          try {
+            await adminApi.takedownLegalNews(id, reason);
+          } catch (e) {
+            const p = toErrorPayload(e);
+            throw { ...p, message: newsErrorMessage(p) };
+          }
+          dispatch(addToast({ tone: 'success', message: 'Taken down. It no longer shows in the app.' }));
+          dispatch(fetchUpdate(id));
+        }}
+      />
+      <ReasonDialog
+        open={dialog === 'block'}
+        onClose={() => setDialog(null)}
+        title={`Block ${publisherHost}?`}
+        subtitle="Every article from this publisher is hidden at once, and future imports skip it. You can unblock it under News import."
+        label="Reason"
+        required={false}
+        placeholder="e.g. publisher request"
+        max={300}
+        tone="danger"
+        confirmLabel="Block publisher"
+        onSubmit={async (reason) => {
+          let res;
+          try {
+            res = await adminApi.blockPublisher(publisherHost, reason || undefined);
+          } catch (e) {
+            const p = toErrorPayload(e);
+            throw { ...p, message: newsErrorMessage(p) };
+          }
+          dispatch(addToast({ tone: 'success', message: `${res.host} blocked. ${res.hiddenItems} article${res.hiddenItems === 1 ? '' : 's'} hidden.` }));
+          dispatch(fetchUpdate(id));
+        }}
+      />
       <ConfirmDialog
         open={dialog === 'delete'}
         onClose={() => setDialog(null)}

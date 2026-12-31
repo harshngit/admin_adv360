@@ -32,6 +32,10 @@ import CourtEstablishments from './pages/CourtEstablishments';
 import CourtDirectory from './pages/CourtDirectory';
 import CourtLiveStreams from './pages/CourtLiveStreams';
 import CourtComplexDetail from './pages/CourtComplexDetail';
+import ContactInbox from './pages/ContactInbox';
+import LegalPages from './pages/LegalPages';
+import LegalPageEditor from './pages/LegalPageEditor';
+import NewsImport from './pages/NewsImport';
 import { livePages, canAccess } from './config/resources';
 import { selectRoles } from './store/slices/authSlice';
 
@@ -50,6 +54,9 @@ const LIVE_COMPONENTS = {
   plans: Plans,
   coupons: Coupons,
   payments: Payments,
+  contacts: ContactInbox,
+  legalPages: LegalPages,
+  newsImport: NewsImport,
   courtData: CourtDataSettings,
   courtEstablishments: CourtEstablishments,
   courtDirectory: CourtDirectory,
@@ -94,6 +101,7 @@ export default function App() {
           <Route path="/coupons/:id/uses" element={<Guard roles={[]}><CouponUses /></Guard>} />
           <Route path="/coupons/given-to/:advocateId" element={<Guard roles={[]}><CouponUses /></Guard>} />
           <Route path="/payments/:id" element={<Guard roles={[]}><PaymentDetail /></Guard>} />
+          <Route path="/legal-pages/:slug" element={<Guard roles={['Moderator']}><LegalPageEditor /></Guard>} />
           {/* Courtrooms & judges of one eCourts court complex */}
           <Route path="/court-directory/:id" element={<Guard roles={['Moderator']}><CourtComplexDetail /></Guard>} />
           <Route path="/notifications" element={<Notifications />} />

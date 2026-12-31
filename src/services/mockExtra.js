@@ -106,14 +106,21 @@ export function createExtraDb({ uuid, ME, users, advocates, courts }) {
     const status = i < 2 ? (i === 0 ? 'active' : 'responding') : ['active', 'responding'].includes(past) ? 'resolved' : past;
     const createdAt = i < 2 ? ago((i + 1) * 6e5 * 1.5) : ago(DAY * (0.3 + i * 0.65));
     const accepted = status === 'active' ? 0 : 1 + (i % 3);
+    // Search ring 1–7 km (the active one widens live in sosView). Admins only see that a message exists, never its content.
+    const ring = status === 'active' ? 1 : Math.min(7, 2 + (i % 6));
+    const messageType = [null, 'text', null, 'audio', null, 'both'][i % 6];
     return {
-      id: uuid(), code: `SOS-${String(4120 - i)}`, status, category: i % 3 === 0 ? 'A' : 'B', band: 1 + (i % 3),
+      id: uuid(), code: `SOS-${String(4120 - i)}`, status, category: i % 3 === 0 ? 'A' : 'B', band: ring, currentRingKm: ring, nextRingAt: null,
+      hasMessage: Boolean(messageType), messageType, searchStartedAt: status === 'active' ? new Date().toISOString() : null,
       countdownEndsAt: createdAt, createdAt, activatedAt: createdAt, endedAt: ['resolved', 'cancelled', 'false_alert'].includes(status) ? ago(Date.now() - new Date(createdAt).getTime() - 1.8e6) : null,
       resolution: status === 'resolved' ? (i % 2 ? 'marked_safe' : 'admin_closed') : null,
       counts: { notified: 6 + i, seen: 4 + (i % 5), accepted, reached: status === 'resolved' ? Math.max(0, accepted - 1) : 0 },
       responders: Array.from({ length: accepted }, (__, k) => {
         const r = advocateUsers[(i + k + 3) % advocateUsers.length];
-        return { id: r.id, name: r.fullName, photoUrl: null, status: k === 0 && status === 'resolved' ? 'reached' : 'on_the_way', distanceKm: 1.2 + k * 0.8, etaSec: 300 + k * 120, reachConfirmed: k === 0 && status === 'resolved' };
+        return {
+          id: r.id, name: r.fullName, photoUrl: null, status: k === 0 && status === 'resolved' ? 'reached' : 'on_the_way', distanceKm: 1.2 + k * 0.8, etaSec: 300 + k * 120,
+          reachConfirmed: k === 0 && status === 'resolved', bandKm: Math.min(ring, 1 + k), // the ring in which this advocate was alerted
+        };
       }),
       requester: { id: requester.id, name: requester.fullName, phone: requester.phone, role: requester.role },
       lastLocation: { lat: 18.52 + i * 0.01, lng: 73.85 + i * 0.008, at: createdAt },
@@ -122,6 +129,9 @@ export function createExtraDb({ uuid, ME, users, advocates, courts }) {
       falseAlertReports: i === 2 ? [{ id: uuid(), reporter: { id: someone(5).id, name: someone(5).fullName }, note: 'Requester said it was pressed by mistake.' }] : [],
       timeline: [
         { key: 'raised', label: 'SOS raised', at: createdAt },
+        messageType ? { type: 'message_updated', at: ago(Date.now() - new Date(createdAt).getTime() - 2e4) } : null,
+        // New lines: "Search widened to N km" every 15 s while nobody has accepted (no label: the panel words it).
+        ...Array.from({ length: ring - 1 }, (__, k) => ({ type: 'ring_widened', km: k + 2, at: ago(Date.now() - new Date(createdAt).getTime() - (k + 1) * 15000) })),
         accepted ? { key: 'accepted', label: 'First responder accepted', at: ago(Date.now() - new Date(createdAt).getTime() - 2.4e5) } : null,
       ].filter(Boolean),
       calls: [],
@@ -164,6 +174,11 @@ export function createExtraDb({ uuid, ME, users, advocates, courts }) {
       status, version: 1, publishedAt: status === 'published' ? ago(3.6e6 * (12 + i)) : null, notifiedAt: null,
       createdAt: ago(3.6e6 * (2 + i)), updatedAt: ago(3.6e6 * (2 + i)),
       sourceType: 'news', publisher, originalUrl: url, imageUrl, attribution: 'Powered by NewsData.io', matchedSearch,
+      // Full text as GNews sends it when the plan allows (only the first demo item has it).
+      content: i === 0
+        ? `${excerpt}.\n\nThe Bombay High Court struck down Sections 2 to 5 of the amendment, holding that the State could not allow practitioners to prescribe outside their own system of medicine without proper safeguards.\n\nThe Bench said reasonable limits on innovation in health-care delivery protect patients, and asked the State to frame rules after consulting the medical councils.`
+        : null,
+      bodyAvailable: i === 0 ? true : i === 1 ? false : null, author: null,
       importedAt: ago(3.6e6 * (2 + i)), reviewedAt: rejectReason ? ago(3.6e6) : null, rejectReason,
     });
   });
@@ -487,7 +502,23 @@ export function handleExtra(ctx) {
     return page(items.map(({ timeline, calls, ...s }) => ({ ...s, falseAlertReported: s.falseAlertReports.length > 0 })), { ...query, limit: query.limit || 50 });
   }
   const findSos = (id) => x.sos.find((s) => s.id === id);
-  const sosView = (s) => ({ ...s, falseAlertReported: s.falseAlertReports.length > 0 });
+  const sosView = ({ searchStartedAt, ...s }) => {
+    const out = { ...s, falseAlertReported: s.falseAlertReports.length > 0 };
+    // The demo's active SOS widens 1 km every 15 s from when the demo started, up to 7 km.
+    if (searchStartedAt && s.status === 'active') {
+      const steps = Math.floor((Date.now() - Date.parse(searchStartedAt)) / 15000);
+      const ring = Math.min(7, 1 + steps);
+      Object.assign(out, {
+        currentRingKm: ring, band: ring,
+        nextRingAt: ring < 7 ? new Date(Date.parse(searchStartedAt) + (steps + 1) * 15000).toISOString() : null,
+        timeline: [
+          ...s.timeline,
+          ...Array.from({ length: ring - 1 }, (_, k) => ({ type: 'ring_widened', km: k + 2, at: new Date(Date.parse(searchStartedAt) + (k + 1) * 15000).toISOString() })),
+        ],
+      });
+    }
+    return out;
+  };
   if ((m = is('GET', '/sos/:id'))) {
     const s = findSos(m.id);
     if (!s) return fail(404, 'NOT_FOUND', 'Incident not found.');

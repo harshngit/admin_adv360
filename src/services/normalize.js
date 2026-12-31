@@ -174,7 +174,12 @@ export function normalizeSos(raw) {
     falseAlertReports: Array.isArray(reports) ? reports : [],
     falseAlertReported: Boolean(first(s.falseAlertReported, Array.isArray(reports) && reports.length > 0 ? true : undefined)),
     calls: Array.isArray(s.calls) ? s.calls : [],
-    timeline: Array.isArray(s.timeline) ? s.timeline : [],
+    timeline: Array.isArray(s.timeline) ? s.timeline : Array.isArray(s.events) ? s.events : [],
+    // Search ring 1–7 km (null = still in countdown); `band` carries the same value.
+    currentRingKm: s.currentRingKm ?? (Number.isFinite(s.band) ? s.band : null),
+    nextRingAt: s.nextRingAt ?? null,
+    hasMessage: Boolean(s.hasMessage),
+    messageType: s.messageType ?? null,
   };
 }
 
@@ -193,11 +198,20 @@ export function notificationLink(n) {
     case 'content.reported':
     case 'open_request.reported':
       return d.reportId ? `/moderation?report=${encodeURIComponent(d.reportId)}` : '/moderation';
+    // "New website contact message": the notification carries no text, so open the message.
+    case 'contact.submitted':
+    case 'contact.new':
+    case 'contact_submission.new':
+    case 'contact_submission.created':
+      return '/contact-messages';
     case 'job.submitted':
     case 'job.reported':
       return d.jobId ? `/careers-jobs?job=${encodeURIComponent(d.jobId)}` : '/careers-jobs';
     default:
-      return null;
+      // The contact notification's type isn't documented yet; its title is "New website contact message".
+      // GNews alerts (quota reached, key invalid, verify email, no full content) open the news import page.
+      if (/gnews/i.test(`${n?.type || ''} ${n?.title || ''}`)) return '/news-import';
+      return /website contact message/i.test(n?.title || '') ? '/contact-messages' : null;
   }
 }
 

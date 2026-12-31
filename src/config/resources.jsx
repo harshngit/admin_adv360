@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BriefcaseBusiness, CreditCard, Cog, Flag, Gauge, Hash, History, Landmark, Layers, MonitorPlay, Network, Newspaper,
+  BadgeCheck, BriefcaseBusiness, CreditCard, Cog, Flag, Gauge, Hash, History, Inbox, Landmark, Layers, MonitorPlay, Network, Newspaper, Rss, ScrollText,
   Siren, TicketPercent, Timer, UserCog, Users,
 } from 'lucide-react';
 
@@ -23,6 +23,11 @@ export const livePages = [
   { key: 'courtLiveStreams', path: '/court-live-streams', title: 'Court live streams', icon: MonitorPlay, group: 'Legal data', roles: ['Moderator', 'Verifier'] },
   // Every admin writes blogs; imported news inside it is moderator / super only.
   { key: 'legalUpdates', path: '/legal-updates', title: 'News & blogs', icon: Newspaper, group: 'Legal data', roles: ['Moderator', 'Verifier'] },
+  // GNews import settings (moderator + super; running an import is super only).
+  { key: 'newsImport', path: '/news-import', title: 'News import', icon: Rss, group: 'Legal data', roles: ['Moderator'] },
+  // Public website: contact-form messages and legal pages (moderator + super; publishing legal pages is super only).
+  { key: 'contacts', path: '/contact-messages', title: 'Contact messages', icon: Inbox, group: 'Website', roles: ['Moderator'] },
+  { key: 'legalPages', path: '/legal-pages', title: 'Legal pages', icon: ScrollText, group: 'Website', roles: ['Moderator'] },
   { key: 'plans', path: '/plans', title: 'Plans & pricing', icon: Layers, group: 'Billing', roles: [] },
   { key: 'coupons', path: '/coupons', title: 'Coupons', icon: TicketPercent, group: 'Billing', roles: [] },
   { key: 'payments', path: '/payments', title: 'Payments', icon: CreditCard, group: 'Billing', roles: [] },
@@ -31,7 +36,7 @@ export const livePages = [
   { key: 'backgroundJobs', path: '/background-jobs', title: 'Background jobs', icon: Cog, group: 'Setup', roles: [] },
 ];
 
-export const NAV_GROUPS = ['People', 'Operations', 'Legal data', 'Billing', 'Setup'];
+export const NAV_GROUPS = ['People', 'Operations', 'Legal data', 'Website', 'Billing', 'Setup'];
 
 /** userRoles: the admin's role labels. pageRoles: roles allowed besides Super Admin. */
 export const canAccess = (userRoles = [], pageRoles = []) =>

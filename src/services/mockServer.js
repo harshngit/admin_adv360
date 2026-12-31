@@ -5,6 +5,8 @@ import { createExtraDb, handleExtra } from './mockExtra';
 import { createCouponsDb, createPlansDb, handleCoupons, handlePlans } from './mockPlans';
 import { createPaymentsDb, handlePayments } from './mockPayments';
 import { createCourtDataDb, handleCourtData } from './mockCourtData';
+import { createWebsiteDb, handleWebsite } from './mockWebsite';
+import { createLegalNewsDb, handleLegalNews } from './mockLegalNews';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -201,6 +203,8 @@ const plans = createPlansDb({ uuid });
 const couponDb = createCouponsDb({ uuid, plans, users });
 const payDb = createPaymentsDb({ uuid, plans, users, couponDb });
 const cdb = createCourtDataDb({ uuid, courts, users });
+const wdb = createWebsiteDb({ uuid });
+const ndb = createLegalNewsDb();
 
 /* ------------------------------ Helpers ------------------------------ */
 
@@ -606,6 +610,10 @@ async function route(method, path, { body, query = {}, headers, ApiError }) {
   if (payRes !== undefined) return payRes;
   const courtDataRes = handleCourtData({ is, body, query, fail, invalid, log, uuid, now, page, courts, cdb });
   if (courtDataRes !== undefined) return courtDataRes;
+  const websiteRes = handleWebsite({ is, body, query, fail, invalid, log, now, page, ME, wdb });
+  if (websiteRes !== undefined) return websiteRes;
+  const newsRes = handleLegalNews({ is, body, query, fail, invalid, log, now, ndb, updates: x.updates });
+  if (newsRes !== undefined) return newsRes;
 
   // Notifications, credits, SOS, court requests, limitation rules, reports, careers, legal updates, files, jobs.
   const extra = handleExtra({ method, path, is, body, query, fail, invalid, log, page, uuid, now, ME, db: { users, advocates, courts }, x });
